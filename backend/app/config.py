@@ -1,0 +1,34 @@
+# -*- coding: utf-8 -*-
+"""配置加载：etc/svr.cfg（Web 端口、上游 geos_svr 地址等）。"""
+import os
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__))))
+
+
+def _parse_kv_file(path):
+    """解析 key=value 配置文件，'#' 开头为注释。"""
+    result = {}
+    if not os.path.exists(path):
+        return result
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" in line:
+                key, _, val = line.partition("=")
+                result[key.strip()] = val.strip()
+    return result
+
+
+def load_server_config():
+    kv = _parse_kv_file(os.path.join(PROJECT_ROOT, "etc", "svr.cfg"))
+    return {
+        "web_port": int(kv.get("web_port", "8691")),
+        "bind_address": kv.get("bind_address", "0.0.0.0"),
+        "log_level": kv.get("log_level", "info"),
+        "geosvr_url": kv.get("geosvr_url",
+                             "http://127.0.0.1:8690").rstrip("/"),
+        "upstream_timeout": float(kv.get("upstream_timeout", "60")),
+    }

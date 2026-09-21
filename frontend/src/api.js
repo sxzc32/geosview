@@ -1,0 +1,25 @@
+import axios from 'axios'
+
+const api = axios.create({ baseURL: '/api', timeout: 65000 })
+
+api.interceptors.response.use(
+  resp => resp.data,
+  err => {
+    const data = err.response && err.response.data
+    const msg = (data && (data.error || data.message)) || err.message
+    return Promise.reject(new Error(msg))
+  }
+)
+
+export const geosApi = {
+  ping: () => api.get('/geos/ping'),
+  tasks: () => api.get('/geos/tasks'),
+  task: id => api.get(`/geos/task/${id}`),
+  coverage: data => api.post('/geos/coverage', data),
+  integrate: data => api.post('/geos/integrate', data),
+  geometry: data => api.post('/geos/geometry', data)
+}
+
+export const taskFileUrl = (id, name) =>
+  `/api/geos/task/${id}/file?name=${encodeURIComponent(name)}`
+export const taskZipUrl = id => `/api/geos/task/${id}/zip`

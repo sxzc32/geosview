@@ -1,0 +1,90 @@
+# -*- coding: utf-8 -*-
+"""GeoView 后端：托管前端构建产物（backend/static）+ 反向代理 geos_svr。
+
+自身无业务状态：/api/geos/* 全量转发至上游 geos_svr（etc/svr.cfg 的
+geosvr_url），几何计算、覆盖任务的实际执行与产物管理均由上游完成。
+"""
+import logging
+import os
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from .config import load_server_config
+
+cfg = load_server_config()
+
+logging.basicConfig(
+    level=getattr(logging, cfg["log_level"].upper(), logging.INFO),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("geosview")
+
+app = FastAPI(title="GeoView", description="geos_svr 空间计算服务 Web 前端")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 上游客户端：覆盖 POST 提交与产物文件下载（读超时放宽）
+client = httpx.AsyncClient(
+    timeout=httpx.Timeout(cfg["upstream_timeout"],
+                          read=max(cfg["upstream_timeout"], 300.0)))
+
+# 不透传给上游的逐跳头（accept-encoding 由 httpx 统一解压，不透传）
+_HOP_HEADERS = {"host", "content-length", "connection", "keep-alive",
+                "transfer-encoding", "upgrade", "accept-encoding"}
+
+
+@app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
+async def geos_proxy(path: str, request: Request):
+    """反向代理上游 geos_svr 的 /api/geos/* 接口。"""
+    url = f"{cfg['geosvr_url']}/api/geos/{path}"
+    headers = {k: v for k, v in request.headers.items()
+               if k.lower() not in _HOP_HEADERS}
+    try:
+        resp = await client.request(
+            request.method, url,
+            params=dict(request.query_params),
+            content=await request.body(),
+            headers=headers,
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("上游不可达 %s %s: %s", request.method, url, exc)
+        return JSONResponse(
+            {"ok": 0, "error": f"上游 geos_svr 不可达（{cfg['geosvr_url']}）"},
+            status_code=502)
+    return Response(content=resp.content,
+                    status_code=resp.status_code,
+                    media_type=resp.headers.get("content-type"))
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "upstream": cfg["geosvr_url"]}
+
+
+# ---------- 静态资源：前端构建产物（backend/static） ----------
+STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "static")
+
+
+@app.get("/")
+def index():
+    index_html = os.path.join(STATIC_DIR, "index.html")
+    if not os.path.exists(index_html):
+        return JSONResponse(
+            {"error": "前端未构建：请在 frontend/ 目录执行 npm run build"},
+            status_code=503)
+    return FileResponse(index_html)
+
+
+if os.path.isdir(os.path.join(STATIC_DIR, "assets")):
+    app.mount("/assets", StaticFiles(
+        directory=os.path.join(STATIC_DIR, "assets")), name="assets")
