@@ -36,6 +36,8 @@ let map = null
 let layerGroup = null
 
 const TILES = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+// gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
+const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4',
   '#46f0f0', '#f032e6', '#bcf60c', '#008080', '#9a6324',
   '#800000', '#000075', '#808000', '#e6beff', '#aabfff']
@@ -50,7 +52,7 @@ const fHeight = f => {
 function ensureMap() {
   if (map) return
   map = L.map(mapEl.value, { preferCanvas: true })
-  L.tileLayer(TILES, { maxZoom: 18, attribution: '' }).addTo(map)
+  L.tileLayer(TILES, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
 }
 

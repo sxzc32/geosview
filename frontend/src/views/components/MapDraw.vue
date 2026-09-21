@@ -9,7 +9,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, inject, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet-draw'
@@ -22,7 +22,7 @@ const props = defineProps({
   /** 默认高度（新绘区域预填） */
   defaultHeight: { type: Number, default: 100 },
   center: { type: Array, default: () => [39.95, 116.05] },
-  zoom: { type: Number, default: 11 }
+  zoom: { type: Number, default: 10 }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -31,7 +31,17 @@ let map = null
 let layerGroup = null
 let drawing = false
 
+// 页签隐藏时容器尺寸为 0，切回「DEM 管理」页签后重算地图尺寸
+const activeTab = inject('activeTab', null)
+watch(activeTab, name => {
+  if (name === 'dem' && map) {
+    setTimeout(() => map && map.invalidateSize(), 100)
+  }
+})
+
 const TILES = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+// gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
+const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 
 function setupDrawLocal() {
   L.drawLocal.draw.toolbar.buttons.polygon = '绘制多边形区域'
@@ -93,7 +103,7 @@ function onCreated(e) {
 onMounted(() => {
   setupDrawLocal()
   map = L.map(mapEl.value, { preferCanvas: true }).setView(props.center, props.zoom)
-  L.tileLayer(TILES, { maxZoom: 18, attribution: '' }).addTo(map)
+  L.tileLayer(TILES, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
 
   const drawControl = new L.Control.Draw({

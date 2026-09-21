@@ -13,19 +13,19 @@
     </el-header>
     <el-main class="main">
       <el-tabs v-model="tab">
-        <el-tab-pane label="DEM 管理" name="dem">
+        <el-tab-pane label="DEM 管理" name="dem" lazy>
           <DemView />
         </el-tab-pane>
-        <el-tab-pane label="数据融合" name="integrate">
+        <el-tab-pane label="数据融合" name="integrate" lazy>
           <IntegrateView />
         </el-tab-pane>
-        <el-tab-pane label="覆盖计算" name="coverage">
+        <el-tab-pane label="覆盖计算" name="coverage" lazy>
           <CoverageView />
         </el-tab-pane>
-        <el-tab-pane label="几何计算" name="geometry">
+        <el-tab-pane label="几何计算" name="geometry" lazy>
           <GeometryView />
         </el-tab-pane>
-        <el-tab-pane label="任务中心" name="tasks">
+        <el-tab-pane label="任务中心" name="tasks" lazy>
           <TasksView />
         </el-tab-pane>
       </el-tabs>
@@ -46,6 +46,7 @@ const tab = ref('dem')
 const ping = ref('down')
 
 provide('switchTab', name => { tab.value = name })
+provide('activeTab', tab)
 
 async function checkPing() {
   try {

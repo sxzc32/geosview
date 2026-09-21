@@ -90,7 +90,8 @@ def index():
         return JSONResponse(
             {"error": "前端未构建：请在 frontend/ 目录执行 npm run build"},
             status_code=503)
-    return FileResponse(index_html)
+    # no-cache：index.html 引用的资源带 hash，每次取最新索引防浏览器用旧包
+    return FileResponse(index_html, headers={"Cache-Control": "no-cache"})
 
 
 if os.path.isdir(os.path.join(STATIC_DIR, "assets")):
