@@ -32,10 +32,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 上游客户端：覆盖 POST 提交与产物文件下载（读超时放宽）
+# 上游客户端：覆盖 POST 提交与产物文件下载（读超时放宽）。
+# 禁用 keep-alive：上游 geos_svr 重启后连接池中的旧连接复用会产生乱码响应
+# （实测必现），内网代理每请求新建连接的开销可忽略。
 client = httpx.AsyncClient(
     timeout=httpx.Timeout(cfg["upstream_timeout"],
-                          read=max(cfg["upstream_timeout"], 300.0)))
+                          read=max(cfg["upstream_timeout"], 300.0)),
+    limits=httpx.Limits(max_keepalive_connections=0))
 
 # 不透传给上游的逐跳头（accept-encoding 由 httpx 统一解压，不透传）
 _HOP_HEADERS = {"host", "content-length", "connection", "keep-alive",
