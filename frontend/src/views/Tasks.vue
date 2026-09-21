@@ -29,6 +29,7 @@
       <el-table-column label="操作">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="showDetail(row.task_id)">详情</el-button>
+          <el-button v-if="row.type === 'coverage' && row.status === 'done'" text type="primary" size="small" @click="viewMap(row.task_id)">地图查看</el-button>
           <el-button text type="primary" size="small" :disabled="row.status !== 'done'" @click="dlZip(row.task_id)">下载 ZIP</el-button>
         </template>
       </el-table-column>
@@ -66,8 +67,13 @@
         <el-button v-if="detail.zip || detail.status === 'done'" type="primary" size="small" @click="dlZip(detail.task_id)">
           下载任务 ZIP
         </el-button>
+        <el-button v-if="detail.type === 'coverage' && detail.status === 'done'" size="small" @click="viewMap(detail.task_id)">
+          地图查看
+        </el-button>
       </template>
     </el-dialog>
+
+    <MapCoverage v-model:visible="mapVisible" :task-id="mapTaskId" />
   </el-card>
 </template>
 
@@ -75,6 +81,7 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, taskFileUrl, taskZipUrl } from '../api'
+import MapCoverage from './components/MapCoverage.vue'
 
 const INTERVAL = 3000
 const tasks = ref([])
@@ -82,6 +89,13 @@ const loading = ref(false)
 const auto = ref(true)
 const detailVisible = ref(false)
 const detail = ref({})
+const mapVisible = ref(false)
+const mapTaskId = ref('')
+
+function viewMap(id) {
+  mapTaskId.value = id
+  mapVisible.value = true
+}
 
 let timer = null
 

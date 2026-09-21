@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .config import load_server_config
+from .dem import router as dem_router
 
 cfg = load_server_config()
 
@@ -43,6 +44,10 @@ client = httpx.AsyncClient(
 # 不透传给上游的逐跳头（accept-encoding 由 httpx 统一解压，不透传）
 _HOP_HEADERS = {"host", "content-length", "connection", "keep-alive",
                 "transfer-encoding", "upgrade", "accept-encoding"}
+
+
+# DEM 管理与高程融合（本地文件管理 + 转发上游任务）
+app.include_router(dem_router)
 
 
 @app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])

@@ -24,6 +24,11 @@ def _parse_kv_file(path):
 
 def load_server_config():
     kv = _parse_kv_file(os.path.join(PROJECT_ROOT, "etc", "svr.cfg"))
+
+    def _abs(rel):
+        """相对 PROJECT_ROOT 的路径转绝对路径。"""
+        return os.path.normpath(os.path.join(PROJECT_ROOT, rel))
+
     return {
         "web_port": int(kv.get("web_port", "8691")),
         "bind_address": kv.get("bind_address", "0.0.0.0"),
@@ -31,4 +36,7 @@ def load_server_config():
         "geosvr_url": kv.get("geosvr_url",
                              "http://127.0.0.1:8690").rstrip("/"),
         "upstream_timeout": float(kv.get("upstream_timeout", "60")),
+        "dem_dir": _abs(kv.get("dem_dir", "../geosserver/data/dem")),
+        "geos_output_dir": _abs(kv.get("geos_output_dir",
+                                       "../geosserver/data/output")),
     }

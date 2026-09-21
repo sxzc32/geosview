@@ -20,6 +20,19 @@ export const geosApi = {
   geometry: data => api.post('/geos/geometry', data)
 }
 
+export const demApi = {
+  list: () => api.get('/dem/list'),
+  upload: file => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return api.post('/dem/upload', fd, { timeout: 600000 })
+  },
+  remove: name => api.delete(`/dem/${encodeURIComponent(name)}`),
+  merge: data => api.post('/dem/merge', data, { timeout: 120000 }),
+  coverageGeojson: taskId =>
+    api.get('/dem/coverage-geojson', { params: { task_id: taskId } })
+}
+
 export const taskFileUrl = (id, name) =>
   `/api/geos/task/${id}/file?name=${encodeURIComponent(name)}`
 export const taskZipUrl = id => `/api/geos/task/${id}/zip`

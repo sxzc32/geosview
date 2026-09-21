@@ -13,7 +13,13 @@
     </el-header>
     <el-main class="main">
       <el-tabs v-model="tab">
-        <el-tab-pane label="覆盖分析" name="coverage">
+        <el-tab-pane label="DEM 管理" name="dem">
+          <DemView />
+        </el-tab-pane>
+        <el-tab-pane label="数据融合" name="integrate">
+          <IntegrateView />
+        </el-tab-pane>
+        <el-tab-pane label="覆盖计算" name="coverage">
           <CoverageView />
         </el-tab-pane>
         <el-tab-pane label="几何计算" name="geometry">
@@ -29,12 +35,14 @@
 
 <script setup>
 import { ref, provide, onMounted } from 'vue'
+import DemView from './views/Dem.vue'
+import IntegrateView from './views/Integrate.vue'
 import CoverageView from './views/Coverage.vue'
 import GeometryView from './views/Geometry.vue'
 import TasksView from './views/Tasks.vue'
 import { geosApi } from './api'
 
-const tab = ref('coverage')
+const tab = ref('dem')
 const ping = ref('down')
 
 provide('switchTab', name => { tab.value = name })
