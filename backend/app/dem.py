@@ -81,6 +81,31 @@ async def dem_upload(file: UploadFile = File(...)):
     return {"ok": 1, "name": name, "size": size}
 
 
+@router.post("/rename")
+def dem_rename(body: dict):
+    """DEM 重命名（U）：扩展名不可变更，未带扩展名时沿用原扩展名。"""
+    old = _safe_name(str(body.get("old") or ""))
+    new = _safe_name(str(body.get("new") or ""))
+    old_ext = os.path.splitext(old)[1].lower()
+    new_ext = os.path.splitext(new)[1].lower()
+    if not new_ext:
+        new += old_ext
+    elif new_ext != old_ext:
+        raise HTTPException(status_code=400,
+                            detail=f"扩展名不可变更（须为 {old_ext}）")
+    src = os.path.join(CFG["dem_dir"], old)
+    dst = os.path.join(CFG["dem_dir"], new)
+    if not os.path.isfile(src):
+        raise HTTPException(status_code=404, detail="DEM 不存在")
+    if os.path.exists(dst):
+        raise HTTPException(status_code=409, detail="目标文件名已存在")
+    try:
+        os.rename(src, dst)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"重命名失败：{exc}")
+    return {"ok": 1, "name": new}
+
+
 @router.delete("/{name}")
 def dem_delete(name: str):
     _safe_name(name)

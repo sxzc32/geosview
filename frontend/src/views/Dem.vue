@@ -16,8 +16,9 @@
           <el-table-column label="大小" width="90">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="70">
+          <el-table-column label="操作" width="120">
             <template #default="{ row }">
+              <el-button text type="primary" size="small" @click="doRename(row.name)">重命名</el-button>
               <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
                 <template #reference>
                   <el-button text type="danger" size="small">删除</el-button>
@@ -81,7 +82,7 @@
 
 <script setup>
 import { reactive, ref, inject, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { demApi } from '../api'
 import MapDraw from './components/MapDraw.vue'
 
@@ -135,6 +136,24 @@ async function doDelete(name) {
     await loadList()
   } catch (e) {
     ElMessage.error(e.message)
+  }
+}
+
+/** 重命名（U）：扩展名自动保持不变 */
+async function doRename(oldName) {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新文件名（扩展名自动保持不变）', `重命名 ${oldName}`, {
+      inputValue: oldName,
+      inputPattern: /^[\w\u4e00-\u9fa5\-. ]+$/,
+      inputErrorMessage: '文件名含非法字符',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消'
+    })
+    const res = await demApi.rename(oldName, String(value || '').trim())
+    ElMessage.success(`已重命名为 ${res.name}`)
+    await loadList()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message)
   }
 }
 

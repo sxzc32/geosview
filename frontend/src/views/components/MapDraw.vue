@@ -32,9 +32,15 @@ let map = null
 let layerGroup = null
 let drawing = false
 
-// 页签隐藏时容器尺寸为 0，切回「DEM 管理」页签后重算地图尺寸
+// 页签隐藏时容器尺寸为 0：切回「DEM 管理」一级页签或「栅格数据」二级页签后重算
 const activeTab = inject('activeTab', null)
 watch(activeTab, name => {
+  if (name === 'dem' && map) {
+    setTimeout(() => map && map.invalidateSize(), 100)
+  }
+})
+const activeSubTab = inject('activeSubTab', null)
+watch(activeSubTab, name => {
   if (name === 'dem' && map) {
     setTimeout(() => map && map.invalidateSize(), 100)
   }

@@ -90,6 +90,56 @@ export function forEachPoint(parsed, cb) {
   walk(parsed.coordinates)
 }
 
+const GEOJSON_TYPES = {
+  POINT: 'Point', LINESTRING: 'LineString', POLYGON: 'Polygon',
+  MULTIPOINT: 'MultiPoint', MULTILINESTRING: 'MultiLineString',
+  MULTIPOLYGON: 'MultiPolygon', GEOMETRYCOLLECTION: 'GeometryCollection'
+}
+
+/** 解析结构 → GeoJSON geometry（Leaflet L.geoJSON / 标准交换格式可直接消费） */
+export function toGeojson(parsed) {
+  if (!parsed) return null
+  const t = GEOJSON_TYPES[parsed.type]
+  if (!t) return null
+  if (t === 'GeometryCollection') {
+    return {
+      type: t,
+      geometries: parsed.coordinates.map(toGeojson).filter(Boolean)
+    }
+  }
+  return { type: t, coordinates: parsed.coordinates }
+}
+
+const num = n => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(9))))
+
+/** GeoJSON geometry → WKT 文本（导入矢量数据用；不支持的类型返回空串） */
+export function geomToWkt(geom) {
+  if (!geom || !geom.type) return ''
+  const t = String(geom.type).toUpperCase()
+  const pt = c => c.slice(0, 3).map(num).join(' ')
+  const pts = cs => cs.map(pt).join(', ')
+  switch (t) {
+    case 'POINT':
+      return `POINT (${pt(geom.coordinates)})`
+    case 'LINESTRING':
+      return `LINESTRING (${pts(geom.coordinates)})`
+    case 'POLYGON':
+      return `POLYGON (${geom.coordinates.map(r => `(${pts(r)})`).join(', ')})`
+    case 'MULTIPOINT':
+      return `MULTIPOINT (${geom.coordinates.map(c => `(${pt(c)})`).join(', ')})`
+    case 'MULTILINESTRING':
+      return `MULTILINESTRING (${geom.coordinates.map(l => `(${pts(l)})`).join(', ')})`
+    case 'MULTIPOLYGON':
+      return `MULTIPOLYGON (${geom.coordinates
+        .map(p => `(${p.map(r => `(${pts(r)})`).join(', ')})`).join(', ')})`
+    case 'GEOMETRYCOLLECTION':
+      return `GEOMETRYCOLLECTION (${(geom.geometries || [])
+        .map(geomToWkt).filter(Boolean).join(', ')})`
+    default:
+      return ''
+  }
+}
+
 /** 结构的经纬度包围盒 [minLat, minLng, maxLat, maxLng]（Leaflet fitBounds 约定） */
 export function bboxOf(parsed) {
   let minLat = Infinity, minLng = Infinity, maxLat = -Infinity, maxLng = -Infinity

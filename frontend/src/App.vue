@@ -13,8 +13,8 @@
     </el-header>
     <el-main class="main">
       <el-tabs v-model="tab">
-        <el-tab-pane label="DEM 管理" name="dem" lazy>
-          <DemView />
+        <el-tab-pane label="地理空间数据管理" name="dem" lazy>
+          <GeoDataView />
         </el-tab-pane>
         <el-tab-pane label="数据融合" name="integrate" lazy>
           <IntegrateView />
@@ -38,7 +38,7 @@
 
 <script setup>
 import { ref, provide, onMounted } from 'vue'
-import DemView from './views/Dem.vue'
+import GeoDataView from './views/GeoData.vue'
 import IntegrateView from './views/Integrate.vue'
 import CoverageView from './views/Coverage.vue'
 import GeometryView from './views/Geometry.vue'
