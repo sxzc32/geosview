@@ -43,6 +43,9 @@
         <el-tab-pane label="几何处理" name="process" lazy>
           <Process />
         </el-tab-pane>
+        <el-tab-pane label="距离与量算" name="measure" lazy>
+          <Measurement />
+        </el-tab-pane>
         <el-tab-pane label="空间对象" name="features" lazy>
           <Features />
         </el-tab-pane>
@@ -66,6 +69,7 @@ import Convert from './views/Convert.vue'
 import Affine from './views/Affine.vue'
 import GeoQuery from './views/GeoQuery.vue'
 import Process from './views/Process.vue'
+import Measurement from './views/Measurement.vue'
 import TasksView from './views/Tasks.vue'
 import Features from './views/Features.vue'
 import { geosApi } from './api'

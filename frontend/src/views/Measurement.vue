@@ -1,0 +1,203 @@
+<template>
+  <el-card shadow="never">
+    <el-alert
+      type="info" :closable="false" show-icon style="margin-bottom: 14px"
+      title="距离与量算：2D/3D 最小距离与最近点对、两条轨迹整体差异（Hausdorff，不考虑走向顺序）、考虑走向顺序的轨迹相似度（Fréchet）、长度（2D/3D）、面积、周长。Hausdorff / Fréchet 主要面向线状轨迹；长度面向线，面积 / 周长面向面。"
+    />
+    <el-form label-width="110px" size="default">
+      <el-form-item label="几何 A">
+        <el-select v-model="selA" filterable clearable placeholder="从矢量数据选择…"
+                   style="width: 260px; margin-right: 10px" @change="w => (wktA = w || '')">
+          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
+                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
+        </el-select>
+        <el-input v-model="wktA" type="textarea" :rows="3" class="mono"
+                  placeholder="LINESTRING / POLYGON / POINT …（2D 或带 Z）" />
+      </el-form-item>
+      <el-form-item label="几何 B">
+        <el-select v-model="selB" filterable clearable placeholder="从矢量数据选择…（距离类需 B）"
+                   style="width: 260px; margin-right: 10px" @change="w => (wktB = w || '')">
+          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
+                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
+        </el-select>
+        <el-input v-model="wktB" type="textarea" :rows="3" class="mono"
+                  placeholder="可选；填 B 后执行距离 / 轨迹差异计算" />
+      </el-form-item>
+      <el-form-item label="判定阈值">
+        <el-input-number v-model="threshold" :controls="false" :min="0" :precision="6" style="width: 150px" />
+        <span class="hint" style="margin-left: 10px">可选；用于距离 ≤ 阈值、轨迹相似（Fréchet ≤ 阈值）判定</span>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" :loading="busy" @click="run">执行量算</el-button>
+        <el-button @click="fillSample('tracks')">示例：双轨迹差异</el-button>
+        <el-button @click="fillSample('pts3d')">示例：3D 点对</el-button>
+        <el-button @click="fillSample('area')">示例：面周长 / 面积</el-button>
+      </el-form-item>
+    </el-form>
+
+    <template v-if="res">
+      <el-divider content-position="left">最小距离与最近点对（A ↔ B）</el-divider>
+      <el-descriptions :column="2" border size="small">
+        <el-descriptions-item label="2D 最小距离">
+          <b>{{ fmt(res.distance) }}</b>
+          <el-tag v-if="has(res.distance) && threshold > 0" size="small" style="margin-left: 8px"
+                  :type="res.distance <= threshold ? 'success' : 'danger'">
+            {{ res.distance <= threshold ? '≤ 阈值' : '> 阈值' }} {{ threshold }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="3D 最小距离">
+          <b>{{ fmt(res.distance_3d) }}</b>
+          <el-tag v-if="has(res.distance_3d) && threshold > 0" size="small" style="margin-left: 8px"
+                  :type="res.distance_3d <= threshold ? 'success' : 'danger'">
+            {{ res.distance_3d <= threshold ? '≤ 阈值' : '> 阈值' }} {{ threshold }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="2D 最近点对">
+          <span class="mono">{{ fmtNearest(res.nearest) }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="3D 最近点对">
+          <span class="mono">{{ fmtNearest(res.nearest_3d) }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <el-divider content-position="left">轨迹差异度量（A ↔ B）</el-divider>
+      <el-descriptions :column="2" border size="small">
+        <el-descriptions-item label="Hausdorff（整体差异）">
+          <b>{{ fmt(res.hausdorff) }}</b>
+          <span class="hint" style="margin-left: 8px">两轨迹间的最大偏离，不考虑走向顺序</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="Fréchet（走向顺序相似度）">
+          <b>{{ fmt(res.frechet) }}</b>
+          <el-tag v-if="has(res.frechet) && threshold > 0" size="small" style="margin-left: 8px"
+                  :type="res.frechet <= threshold ? 'success' : 'danger'">
+            {{ res.frechet <= threshold ? '轨迹相似' : '轨迹不相似' }}（≤ / > {{ threshold }}）
+          </el-tag>
+          <span v-else class="hint" style="margin-left: 8px">考虑走向顺序（遛狗距离），值越小越相似</span>
+        </el-descriptions-item>
+      </el-descriptions>
+
+      <el-divider content-position="left">几何量算</el-divider>
+      <el-table :data="measureRows" size="small" border>
+        <el-table-column prop="name" label="几何" width="90" />
+        <el-table-column label="长度 (2D)">
+          <template #default="{ row }">{{ fmt(row.length) }}</template>
+        </el-table-column>
+        <el-table-column label="长度 (3D)">
+          <template #default="{ row }">{{ fmt(row.length_3d) }}</template>
+        </el-table-column>
+        <el-table-column label="面积">
+          <template #default="{ row }">{{ fmt(row.area) }}</template>
+        </el-table-column>
+        <el-table-column label="周长">
+          <template #default="{ row }">{{ fmt(row.perimeter) }}</template>
+        </el-table-column>
+      </el-table>
+      <div class="hint" style="margin-top: 6px">
+        长度对线状几何有意义（面为外环+内环周长可看「周长」列）；面积 / 周长面向面状几何；单位为坐标系单位（经纬度时为度）。
+      </div>
+    </template>
+
+    <el-divider content-position="left">地图预览（蓝 = A，红 = B，黄虚线 = 2D 最近点对连线）</el-divider>
+    <MapPreview :wkt-a="wktA" :wkt-b="wktB" :height="340" :layers="nearestLayer"
+                :tab-name="'measure'" legend-a="几何 A" legend-b="几何 B" />
+  </el-card>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { judgeApi, geosApi, featureApi } from '../api'
+import MapPreview from './components/MapPreview.vue'
+
+const wktA = ref('')
+const wktB = ref('')
+const selA = ref('')
+const selB = ref('')
+const feats = ref([])
+const threshold = ref(0)
+const busy = ref(false)
+const res = ref(null)
+const measureRows = ref([])
+
+const has = v => typeof v === 'number' && Number.isFinite(v)
+const fmt = v => (has(v) ? Number(v.toFixed(6)) : '—')
+
+function fmtNearest(n) {
+  if (!n) return '—'
+  const p1 = has(n.z1) ? `(${n.x1}, ${n.y1}, ${n.z1})` : `(${n.x1}, ${n.y1})`
+  const p2 = has(n.z2) ? `(${n.x2}, ${n.y2}, ${n.z2})` : `(${n.x2}, ${n.y2})`
+  return `${p1} ↔ ${p2}`
+}
+
+/* 2D 最近点对连线（黄色虚线叠加层） */
+const nearestLayer = computed(() => {
+  const n = res.value && res.value.nearest
+  if (!n || !has(n.x1)) return []
+  return [{ wkt: `LINESTRING (${n.x1} ${n.y1}, ${n.x2} ${n.y2})`, color: '#f7ba2a', weight: 2, dashArray: '6 6' }]
+})
+
+/* 单几何量算：length / length_3d / area / perimeter 并发 */
+async function measureOne(name, wkt) {
+  const ops = ['length', 'length_3d', 'area', 'perimeter']
+  const vals = await Promise.all(ops.map(op =>
+    geosApi.geometry({ op, wkt }).then(r => (r && r.ok ? r.value : null)).catch(() => null)))
+  const row = { name }
+  ops.forEach((op, i) => { row[op] = vals[i] })
+  return row
+}
+
+async function run() {
+  const a = wktA.value.trim()
+  const b = wktB.value.trim()
+  if (!a && !b) return ElMessage.warning('请先填写几何 A（距离 / 轨迹差异还需几何 B）')
+  busy.value = true
+  res.value = null
+  try {
+    const jobs = [measureOne('A', a)]
+    if (b) jobs.push(measureOne('B', b))
+    const [judge, ..._] = await Promise.all([
+      b ? judgeApi.run({ a, b }).catch(e => ({ __err__: e.message })) : Promise.resolve(null),
+      ...jobs
+    ])
+    if (judge && judge.__err__) {
+      ElMessage.warning(`距离 / 轨迹差异计算失败：${judge.__err__}`)
+    } else {
+      res.value = judge
+    }
+    measureRows.value = await Promise.all(jobs)
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    busy.value = false
+  }
+}
+
+function fillSample(kind) {
+  if (kind === 'tracks') {
+    wktA.value = 'LINESTRING (116.30 39.90, 116.34 39.90)'
+    wktB.value = 'LINESTRING (116.30 39.90, 116.32 39.92, 116.34 39.90)'
+    threshold.value = 0.015
+  } else if (kind === 'pts3d') {
+    wktA.value = 'POINT Z (116.30 39.90 100)'
+    wktB.value = 'POINT Z (116.32 39.91 130)'
+    threshold.value = 30
+  } else {
+    wktA.value = 'POLYGON ((116.30 39.90, 116.34 39.90, 116.34 39.92, 116.32 39.92, 116.32 39.94, 116.30 39.94, 116.30 39.90))'
+    wktB.value = ''
+    threshold.value = 0
+  }
+}
+
+async function loadFeats() {
+  try {
+    const data = await featureApi.list({ limit: 200 })
+    feats.value = data.features || []
+  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
+}
+onMounted(loadFeats)
+</script>
+
+<style scoped>
+.mono :deep(textarea) { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; }
+.hint { color: #909399; font-size: 12px; }
+</style>
