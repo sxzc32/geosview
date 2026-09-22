@@ -1,0 +1,211 @@
+<template>
+  <el-card shadow="never">
+    <el-alert
+      type="info" :closable="false" show-icon style="margin-bottom: 14px"
+      title="对地理空间数据库（geos_features）做几何查询：构建查询几何（地图手绘 / 圆选 / 矩形 / 粘贴 WKT / 矢量选择），选择空间关系后执行；命中要素列表展示并在地图高亮，点击要素可互相定位。圆选按 WGS84 经纬度换算（1° 纬度 ≈ 111320 m）。"
+    />
+    <el-form label-width="110px" size="default">
+      <el-form-item label="查询几何">
+        <el-select v-model="selFeat" filterable clearable placeholder="从矢量数据选择…"
+                   style="width: 260px; margin-right: 10px" @change="w => (queryWkt = w || '')">
+          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
+                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
+        </el-select>
+        <el-input v-model="queryWkt" type="textarea" :rows="3" class="mono"
+                  placeholder="POLYGON ((…)) / POINT (…) / LINESTRING (…)，可直接在下方地图手绘生成" />
+      </el-form-item>
+      <el-form-item label="圆选助手">
+        <span class="hint" style="margin-right: 6px">中心</span>
+        <el-input-number v-model="circ.x" :controls="false" :precision="6" style="width: 130px" />
+        <span class="hint" style="margin: 0 6px">,</span>
+        <el-input-number v-model="circ.y" :controls="false" :precision="6" style="width: 130px" />
+        <span class="hint" style="margin: 0 6px">半径(m)</span>
+        <el-input-number v-model="circ.r" :controls="false" :min="1" style="width: 120px" />
+        <el-button size="small" style="margin-left: 10px" @click="makeCircle">生成圆域</el-button>
+      </el-form-item>
+      <el-form-item label="矩形助手">
+        <span class="hint" style="margin-right: 6px">minx</span>
+        <el-input-number v-model="rect.minx" :controls="false" :precision="6" style="width: 110px" />
+        <span class="hint" style="margin: 0 6px">miny</span>
+        <el-input-number v-model="rect.miny" :controls="false" :precision="6" style="width: 110px" />
+        <span class="hint" style="margin: 0 6px">maxx</span>
+        <el-input-number v-model="rect.maxx" :controls="false" :precision="6" style="width: 110px" />
+        <span class="hint" style="margin: 0 6px">maxy</span>
+        <el-input-number v-model="rect.maxy" :controls="false" :precision="6" style="width: 110px" />
+        <el-button size="small" style="margin-left: 10px" @click="makeRect">生成矩形</el-button>
+      </el-form-item>
+      <el-form-item label="空间关系">
+        <el-select v-model="relation" style="width: 240px">
+          <el-option v-for="r in RELATIONS" :key="r.key" :value="r.key" :label="r.label" />
+        </el-select>
+        <span class="hint" style="margin-left: 12px">{{ relHint }}</span>
+      </el-form-item>
+      <el-form-item label="限定分类">
+        <el-input v-model="fclass" clearable style="width: 200px" placeholder="可选，如 fence / station" />
+        <el-button type="primary" :loading="loading" style="margin-left: 12px" @click="run">执行查询</el-button>
+        <el-button @click="clearResults">清空结果</el-button>
+      </el-form-item>
+    </el-form>
+
+    <template v-if="searched">
+      <el-divider content-position="left">查询结果（{{ rows.length }} 条，紫色虚线 = 查询几何）</el-divider>
+      <el-table :data="rows" size="small" border max-height="260" row-key="id"
+                :row-class-name="rowClass" @row-click="row => (selectedId = row.id)">
+        <el-table-column prop="id" label="ID" width="64" />
+        <el-table-column prop="name" label="名称" min-width="130" show-overflow-tooltip />
+        <el-table-column prop="fclass" label="分类" width="100" />
+        <el-table-column label="类型" width="86">
+          <template #default="{ row }">
+            <el-tag size="small" :type="typeTag(row.wkt)">{{ typeOf(row.wkt) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="wkt" label="WKT" min-width="200" show-overflow-tooltip class-name="mono" />
+      </el-table>
+      <div v-if="!rows.length" class="hint" style="margin-top: 6px">无命中要素（可尝试放宽为 intersects 关系）</div>
+    </template>
+
+    <el-divider content-position="left">地图（左上角工具手绘 → 自动填入查询几何；蓝 = 命中要素，点击可选中）</el-divider>
+    <MapSketch
+      :features="resultFeatures" :query-geom="queryGeomObj" :keep-drawn="false"
+      :selected-id="selectedId" :height="420" tab-name="geoquery"
+      @created="onDrawn" @select="id => (selectedId = id)"
+    />
+  </el-card>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { featureApi } from '../api'
+import { parseWKT, toGeojson, geomToWkt } from '../wkt'
+import MapSketch from './components/MapSketch.vue'
+
+const RELATIONS = [
+  { key: 'intersects', label: '相交 intersects', hint: '与查询几何有任何接触（含边界），最宽松' },
+  { key: 'contains', label: '包含 contains', hint: '查询几何完全包含要素（如圈选区域内的设备）' },
+  { key: 'within', label: '在内 within', hint: '查询几何完全位于要素内部（如点位找所在围栏）' },
+  { key: 'covers', label: '覆盖 covers', hint: '包含但允许边界接触' },
+  { key: 'covered_by', label: '被覆盖 covered_by', hint: '要素覆盖查询几何（允许边界接触）' },
+  { key: 'equals', label: '相等 equals', hint: '与查询几何完全相同' },
+  { key: 'touches', label: '接触 touches', hint: '仅边界接触，内部不相交' },
+  { key: 'crosses', label: '穿越 crosses', hint: '内部相交但互不包含（如线穿面）' },
+  { key: 'overlaps', label: '部分重叠 overlaps', hint: '同维度部分重叠' },
+  { key: 'disjoint', label: '相离 disjoint', hint: '与查询几何无任何接触' }
+]
+
+const f9 = v => Number(v.toFixed(9))
+
+const queryWkt = ref('')
+const selFeat = ref('')
+const feats = ref([])
+const relation = ref('intersects')
+const fclass = ref('')
+const circ = ref({ x: 116.32, y: 39.91, r: 500 })
+const rect = ref({ minx: 116.30, miny: 39.89, maxx: 116.34, maxy: 39.93 })
+const loading = ref(false)
+const searched = ref(false)
+const rows = ref([])
+const selectedId = ref(null)
+
+const relHint = computed(() => (RELATIONS.find(r => r.key === relation.value) || {}).hint || '')
+
+/* 查询几何 → GeoJSON geometry（地图紫色虚线渲染） */
+const queryGeomObj = computed(() => {
+  if (!queryWkt.value.trim()) return null
+  return toGeojson(parseWKT(queryWkt.value))
+})
+
+/* 命中要素 → MapSketch 的 GeoJSON Feature 列表（选中行带 __sel 高亮） */
+const resultFeatures = computed(() => rows.value
+  .map(r => {
+    const g = toGeojson(parseWKT(r.wkt))
+    return g ? { type: 'Feature', properties: { id: r.id, name: r.name, fclass: r.fclass, __sel: r.id === selectedId.value }, geometry: g } : null
+  })
+  .filter(Boolean))
+
+const rowClass = ({ row }) => (row.id === selectedId.value ? 'hl-row' : '')
+
+function typeOf(wkt) {
+  const t = (parseWKT(wkt) || {}).type || ''
+  return t === 'POINT' || t === 'MULTIPOINT' ? '点'
+    : t.includes('LINE') ? '线' : t.includes('POLYGON') ? '面' : t
+}
+const typeTag = wkt => (typeOf(wkt) === '面' ? 'success' : typeOf(wkt) === '线' ? 'primary' : 'info')
+
+/* 地图手绘完成 → WKT 填入查询几何 */
+function onDrawn(geomGeojson) {
+  const w = geomToWkt(geomGeojson)
+  if (!w) return ElMessage.warning('绘制的几何无法转为 WKT')
+  queryWkt.value = w
+  selFeat.value = ''
+  ElMessage.success('已将绘制几何填入查询几何')
+}
+
+/* 圆选：中心 + 半径(米) → WGS84 等效椭圆面（经度方向按纬度收敛换算） */
+function makeCircle() {
+  const { x, y, r } = circ.value
+  if (![x, y, r].every(Number.isFinite) || r <= 0) {
+    return ElMessage.warning('请填写有效的圆心坐标与半径')
+  }
+  const R = 111320
+  const dLat = r / R
+  const dLng = r / (R * Math.max(Math.cos((y * Math.PI) / 180), 1e-6))
+  const pts = []
+  for (let i = 0; i <= 64; i++) {
+    const t = (i / 64) * 2 * Math.PI
+    pts.push(`(${f9(x + dLng * Math.cos(t))} ${f9(y + dLat * Math.sin(t))})`)
+  }
+  queryWkt.value = `POLYGON (${pts.join(', ')})`
+  selFeat.value = ''
+}
+
+/* 矩形助手 */
+function makeRect() {
+  const { minx, miny, maxx, maxy } = rect.value
+  if (![minx, miny, maxx, maxy].every(Number.isFinite)) {
+    return ElMessage.warning('请填写完整的矩形范围')
+  }
+  if (minx >= maxx || miny >= maxy) {
+    return ElMessage.warning('矩形范围无效（要求 minx < maxx、miny < maxy）')
+  }
+  queryWkt.value = `POLYGON ((${f9(minx)} ${f9(miny)}, ${f9(maxx)} ${f9(miny)}, ${f9(maxx)} ${f9(maxy)}, ${f9(minx)} ${f9(maxy)}, ${f9(minx)} ${f9(miny)}))`
+  selFeat.value = ''
+}
+
+async function run() {
+  const wkt = queryWkt.value.trim()
+  if (!wkt) return ElMessage.warning('请先构建查询几何（手绘 / 圆选 / 矩形 / 粘贴 WKT）')
+  loading.value = true
+  try {
+    const body = { wkt, relation: relation.value }
+    if (fclass.value.trim()) body.fclass = fclass.value.trim()
+    const res = await featureApi.query(body)
+    rows.value = res.features || []
+    selectedId.value = null
+    searched.value = true
+    ElMessage.success(`查询完成，命中 ${rows.value.length} 条`)
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    loading.value = false
+  }
+}
+
+function clearResults() {
+  rows.value = []
+  selectedId.value = null
+  searched.value = false
+}
+
+async function loadFeats() {
+  try {
+    const data = await featureApi.list({ limit: 200 })
+    feats.value = data.features || []
+  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
+}
+onMounted(loadFeats)
+</script>
+
+<style scoped>
+:deep(.hl-row) { background: #ecf5ff; }
+</style>

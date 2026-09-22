@@ -37,6 +37,9 @@
         <el-tab-pane label="仿射变换" name="affine" lazy>
           <Affine />
         </el-tab-pane>
+        <el-tab-pane label="几何查询" name="geoquery" lazy>
+          <GeoQuery />
+        </el-tab-pane>
         <el-tab-pane label="空间对象" name="features" lazy>
           <Features />
         </el-tab-pane>
@@ -58,6 +61,7 @@ import Judgment from './views/Judgment.vue'
 import Analysis from './views/Analysis.vue'
 import Convert from './views/Convert.vue'
 import Affine from './views/Affine.vue'
+import GeoQuery from './views/GeoQuery.vue'
 import TasksView from './views/Tasks.vue'
 import Features from './views/Features.vue'
 import { geosApi } from './api'

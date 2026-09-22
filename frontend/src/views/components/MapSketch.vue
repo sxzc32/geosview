@@ -24,6 +24,10 @@ const props = defineProps({
   height: { type: Number, default: 500 },
   center: { type: Array, default: () => [39.95, 116.05] },
   zoom: { type: Number, default: 10 },
+  /** 查询几何（GeoJSON geometry，紫色虚线渲染；几何查询页用） */
+  queryGeom: { type: Object, default: null },
+  /** 绘制完成后是否保留手绘原始图层（查询页由 queryGeom 统一渲染，需置 false） */
+  keepDrawn: { type: Boolean, default: true },
   /** 所属二级页签名（隐藏时容器为 0，切回后需 invalidateSize） */
   tabName: { type: String, default: '' }
 })
@@ -54,6 +58,7 @@ configApi.get().then(c => {
 
 const STYLE_NORMAL = { color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 0.15 }
 const STYLE_ACTIVE = { color: '#ff8c00', weight: 4, fillColor: '#ff8c00', fillOpacity: 0.3 }
+const STYLE_QUERY = { color: '#9254de', weight: 3, fillColor: '#9254de', fillOpacity: 0.25, dashArray: '8 5' }
 
 function setupDrawLocal() {
   L.drawLocal.draw.toolbar.buttons.marker = '绘制标注点'
@@ -77,6 +82,18 @@ function setupDrawLocal() {
 function render() {
   if (!layerGroup) return
   layerGroup.clearLayers()
+  if (props.queryGeom) {
+    L.geoJSON(
+      { type: 'Feature', properties: {}, geometry: props.queryGeom },
+      {
+        style: () => STYLE_QUERY,
+        pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+          radius: 8, color: STYLE_QUERY.color, weight: 3,
+          fillColor: STYLE_QUERY.color, fillOpacity: 0.5
+        })
+      }
+    ).eachLayer(l => layerGroup.addLayer(l))
+  }
   const feats = props.features.filter(f => f && f.geometry)
   if (!feats.length) return
   L.geoJSON(
@@ -101,9 +118,12 @@ function render() {
 function fitView() {
   if (!map) return
   const feats = props.features.filter(f => f && f.geometry)
-  if (!feats.length) return
+  if (!feats.length && !props.queryGeom) return
   const sel = feats.find(f => f.properties.id === props.selectedId)
-  const bounds = L.geoJSON({ type: 'FeatureCollection', features: sel ? [sel] : feats }).getBounds()
+  const cols = sel ? [sel] : feats.slice()
+  if (props.queryGeom) cols.push({ type: 'Feature', properties: {}, geometry: props.queryGeom })
+  if (!cols.length) return
+  const bounds = L.geoJSON({ type: 'FeatureCollection', features: cols }).getBounds()
   if (bounds.isValid()) map.fitBounds(bounds.pad(0.25))
 }
 
@@ -113,6 +133,7 @@ function renderAndFit() {
 }
 
 function onCreated(e) {
+  if (!props.keepDrawn) map.removeLayer(e.layer)
   emit('created', e.layer.toGeoJSON().geometry)
 }
 
@@ -144,6 +165,7 @@ onBeforeUnmount(() => {
 
 watch(() => props.features, render, { deep: true })
 watch(() => props.selectedId, renderAndFit)
+watch(() => props.queryGeom, renderAndFit, { deep: true })
 </script>
 
 <style scoped>
