@@ -20,6 +20,15 @@ export const geosApi = {
   geometry: data => api.post('/geos/geometry', data)
 }
 
+export const featureApi = {
+  list: params => api.get('/geos/features', { params }),
+  get: id => api.get(`/geos/features/${id}`),
+  create: data => api.post('/geos/features', data),
+  update: (id, data) => api.put(`/geos/features/${id}`, data),
+  remove: id => api.delete(`/geos/features/${id}`),
+  query: data => api.post('/geos/features/query', data)
+}
+
 export const demApi = {
   list: () => api.get('/dem/list'),
   upload: file => {

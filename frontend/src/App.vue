@@ -25,6 +25,9 @@
         <el-tab-pane label="几何计算" name="geometry" lazy>
           <GeometryView />
         </el-tab-pane>
+        <el-tab-pane label="空间对象" name="features" lazy>
+          <Features />
+        </el-tab-pane>
         <el-tab-pane label="任务中心" name="tasks" lazy>
           <TasksView />
         </el-tab-pane>
@@ -40,6 +43,7 @@ import IntegrateView from './views/Integrate.vue'
 import CoverageView from './views/Coverage.vue'
 import GeometryView from './views/Geometry.vue'
 import TasksView from './views/Tasks.vue'
+import Features from './views/Features.vue'
 import { geosApi } from './api'
 
 const tab = ref('dem')

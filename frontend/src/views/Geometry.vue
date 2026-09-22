@@ -9,7 +9,7 @@
         </el-select>
         <span class="hint" style="margin-left: 12px">{{ opDesc[op] || '' }}</span>
       </el-form-item>
-      <el-form-item label="WKT 几何 A">
+      <el-form-item v-if="needWkt1" label="WKT 几何 A">
         <el-input v-model="wkt1" type="textarea" :rows="4" class="mono" placeholder="POINT (116.3 39.9)" />
       </el-form-item>
       <el-form-item v-if="needTwo" label="WKT 几何 B">
@@ -20,6 +20,7 @@
         <el-select v-else-if="p.type === 'select'" v-model="dyn[p.key]" style="width: 200px">
           <el-option v-for="o in p.options" :key="o" :value="o" :label="o" />
         </el-select>
+        <el-input v-else-if="p.type === 'text'" v-model="dyn[p.key]" class="mono" style="width: 320px" :placeholder="p.ph || ''" />
         <el-input-number v-else v-model="dyn[p.key]" :controls="false" style="width: 200px" />
       </el-form-item>
       <el-form-item>
@@ -27,6 +28,8 @@
         <el-button @click="fillSample('polygon')">示例：面</el-button>
         <el-button @click="fillSample('line')">示例：线</el-button>
         <el-button @click="fillSample('point')">示例：点</el-button>
+        <el-button @click="fillSample('multipoint')">示例：点集</el-button>
+        <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
       </el-form-item>
     </el-form>
 
@@ -42,6 +45,18 @@
         </el-collapse-item>
       </el-collapse>
     </template>
+
+    <el-divider content-position="left">地图预览</el-divider>
+    <MapPreview
+      :wkt-a="previewA"
+      :wkt-b="previewB"
+      :wkt-r="previewR"
+      :height="320"
+      :tab-name="'geometry'"
+      legend-a="几何 A"
+      legend-b="几何 B"
+      legend-r="结果"
+    />
   </el-card>
 </template>
 
@@ -49,15 +64,32 @@
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi } from '../api'
+import MapPreview from './components/MapPreview.vue'
 
 const groups = [
   {
     label: '类型与量值',
-    options: ['type', 'num_points', 'area', 'length', 'perimeter', 'distance']
+    options: ['type', 'num_points', 'area', 'length', 'perimeter', 'length_3d', 'distance']
   },
   {
     label: '构造变换',
     options: ['buffer', 'convex_hull', 'concave_hull', 'envelope', 'centroid', 'simplify', 'make_valid']
+  },
+  {
+    label: '扩展分析',
+    options: ['voronoi', 'delaunay', 'triangulate', 'skeleton']
+  },
+  {
+    label: '扩展处理',
+    options: ['densify', 'boundary', 'intersection_precise', 'extract_unique_points', 'normalize']
+  },
+  {
+    label: '仿射变换',
+    options: ['affine', 'translate', 'scale', 'rotate']
+  },
+  {
+    label: '扩展量算',
+    options: ['hausdorff', 'frechet', 'distance_3d', 'distance_nearest', 'distance_nearest_3d']
   },
   {
     label: '有效性',
@@ -65,31 +97,54 @@ const groups = [
   },
   {
     label: '叠置分析',
-    options: ['intersection', 'union', 'difference', 'sym_difference']
+    options: ['intersection', 'union', 'difference', 'sym_difference', 'intersection_precise']
   },
   {
     label: '关系判断',
-    options: ['intersects', 'contains', 'within', 'equals', 'touches', 'crosses', 'overlaps', 'disjoint', 'covers', 'covered_by']
+    options: ['intersects', 'contains', 'within', 'equals', 'touches', 'crosses', 'overlaps', 'disjoint', 'covers', 'covered_by', 'relate', 'relate_pattern']
+  },
+  {
+    label: '几何属性',
+    options: ['dimension', 'coordinate_dimension', 'num_geometries', 'num_interior_rings']
+  },
+  {
+    label: '转换辅助',
+    options: ['to_wkb', 'from_wkb']
   }
 ]
 
 const opDesc = {
   type: '几何类型名称', num_points: '顶点数', area: '面积（坐标系单位平方）',
-  length: '线长度', perimeter: '周长', distance: '两几何最小距离',
+  length: '线长度', perimeter: '周长', length_3d: '线长度（含 Z 高程）',
+  distance: '两几何最小距离',
   buffer: '缓冲区分析', convex_hull: '凸包', concave_hull: '凹包',
   envelope: '外包矩形', centroid: '质心', simplify: '几何简化', make_valid: '修复无效几何',
+  voronoi: '泰森多边形（Voronoi 图）', delaunay: 'Delaunay 三角网',
+  triangulate: '多边形三角化', skeleton: '骨架线 / 中心线提取',
+  densify: '密化插点（降低渲染折线误差）', boundary: '提取边界（面转线）',
+  intersection_precise: '精确交集', extract_unique_points: '提取唯一顶点',
+  normalize: '规范重排顶点顺序',
+  affine: '2D 仿射矩阵变换', translate: '平移', scale: '缩放（可绕参考点）', rotate: '旋转（度，可绕参考点）',
+  hausdorff: 'Hausdorff 距离（轨迹整体差异）', frechet: 'Fréchet 距离（考虑走向的相似度）',
+  distance_3d: '两几何最小距离（3D）', distance_nearest: '最近点对（2D）',
+  distance_nearest_3d: '最近点对（3D）',
   is_valid: '是否有效', is_simple: '是否简单', is_empty: '是否为空', is_closed: '线是否闭合',
   intersection: '交集', union: '并集', difference: '差集 A-B', sym_difference: '对称差',
   intersects: '相交？', contains: '包含？（A 含 B）', within: '被包含？（A 在 B 内）',
   equals: '相等？', touches: '邻接？', crosses: '穿越？', overlaps: '叠置？',
-  disjoint: '相离？', covers: '覆盖？', covered_by: '被覆盖？'
+  disjoint: '相离？', covers: '覆盖？', covered_by: '被覆盖？',
+  relate: 'DE-9IM 相交矩阵', relate_pattern: '按 DE-9IM 模式匹配',
+  dimension: '几何维度（点0/线1/面2）', coordinate_dimension: '坐标维度（2D/3D）',
+  num_geometries: '子几何数量', num_interior_rings: '内环数量',
+  to_wkb: 'WKT → WKB 十六进制', from_wkb: 'WKB 十六进制 → WKT'
 }
 
 // 需要第二个几何的操作
 const TWO_GEOS = new Set([
-  'intersection', 'union', 'difference', 'sym_difference', 'distance',
+  'intersection', 'union', 'difference', 'sym_difference', 'intersection_precise',
+  'distance', 'hausdorff', 'frechet', 'distance_3d', 'distance_nearest', 'distance_nearest_3d',
   'intersects', 'contains', 'within', 'equals', 'touches', 'crosses',
-  'overlaps', 'disjoint', 'covers', 'covered_by'
+  'overlaps', 'disjoint', 'covers', 'covered_by', 'relate', 'relate_pattern'
 ])
 
 // 各操作的可选参数（key 与上游 geos_svr 接口一致）
@@ -108,13 +163,67 @@ const OP_PARAMS = {
   simplify: [
     { key: 'tolerance', label: '简化容差', type: 'number', def: 0.001 },
     { key: 'preserve_topology', label: '保持拓扑', type: 'switch', def: true }
+  ],
+  voronoi: [
+    { key: 'tolerance', label: '容差', type: 'number', def: 0 },
+    { key: 'only_edges', label: '仅输出边', type: 'switch', def: false }
+  ],
+  delaunay: [
+    { key: 'tolerance', label: '容差', type: 'number', def: 0 },
+    { key: 'only_edges', label: '仅输出边', type: 'switch', def: false }
+  ],
+  triangulate: [
+    { key: 'only_edges', label: '仅输出边', type: 'switch', def: false }
+  ],
+  skeleton: [
+    { key: 'tolerance', label: '容差', type: 'number', def: 0 }
+  ],
+  densify: [
+    { key: 'tolerance', label: '最大段长（密化阈值）', type: 'number', def: 0.05 }
+  ],
+  hausdorff: [
+    { key: 'densify_fraction', label: '密化分数(0-1，0 不密化)', type: 'number', def: 0 }
+  ],
+  frechet: [
+    { key: 'densify', label: '密化分数(0-1，0 不密化)', type: 'number', def: 0 }
+  ],
+  translate: [
+    { key: 'dx', label: 'X 平移量', type: 'number', def: 0.01 },
+    { key: 'dy', label: 'Y 平移量', type: 'number', def: 0.01 }
+  ],
+  scale: [
+    { key: 'sx', label: 'X 缩放系数', type: 'number', def: 1.5 },
+    { key: 'sy', label: 'Y 缩放系数', type: 'number', def: 1.5 },
+    { key: 'cx', label: '参考点 X（默认原点）', type: 'number', def: 0 },
+    { key: 'cy', label: '参考点 Y（默认原点）', type: 'number', def: 0 }
+  ],
+  rotate: [
+    { key: 'angle', label: '旋转角度（度，逆时针）', type: 'number', def: 45 },
+    { key: 'cx', label: '参考点 X（默认原点）', type: 'number', def: 0 },
+    { key: 'cy', label: '参考点 Y（默认原点）', type: 'number', def: 0 }
+  ],
+  affine: [
+    { key: 'a', label: 'a（x 系数）', type: 'number', def: 1 },
+    { key: 'b', label: 'b', type: 'number', def: 0 },
+    { key: 'd', label: 'd', type: 'number', def: 0 },
+    { key: 'e', label: 'e（y 系数）', type: 'number', def: 1 },
+    { key: 'xoff', label: 'x 平移', type: 'number', def: 0 },
+    { key: 'yoff', label: 'y 平移', type: 'number', def: 0 }
+  ],
+  relate_pattern: [
+    { key: 'pattern', label: 'DE-9IM 模式', type: 'text', def: 'T*****FF*', ph: '如 T*****FF*（包含）' }
+  ],
+  from_wkb: [
+    { key: 'wkb_hex', label: 'WKB 十六进制', type: 'text', def: '', ph: '如 0101000000…（可先 to_wkb 生成）' }
   ]
 }
 
 const SAMPLES = {
   polygon: 'POLYGON ((116.30 39.90, 116.50 39.90, 116.50 40.10, 116.30 40.10, 116.30 39.90))',
   line: 'LINESTRING (116.30 39.90, 116.45 40.00, 116.60 39.95)',
-  point: 'POINT (116.40 40.00)'
+  point: 'POINT (116.40 40.00)',
+  multipoint: 'MULTIPOINT ((116.30 39.90), (116.50 39.90), (116.40 40.10), (116.35 40.00))',
+  polygon3d: 'POLYGON Z ((116.30 39.90 50, 116.50 39.90 60, 116.50 40.10 80, 116.30 40.10 50, 116.30 39.90 50))'
 }
 
 const op = ref('area')
@@ -127,6 +236,15 @@ const rawJson = ref('')
 
 const needTwo = computed(() => TWO_GEOS.has(op.value))
 const params = computed(() => OP_PARAMS[op.value] || [])
+const needWkt1 = computed(() => op.value !== 'from_wkb')
+
+// 结果是否为 WKT 文本（用于地图绿色结果图层）
+const isWkt = s => /^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*[{(ZM\s]/i.test(s || '')
+
+const previewA = computed(() => (needWkt1.value ? wkt1.value : ''))
+const previewB = computed(() => (needTwo.value ? wkt2.value : ''))
+const previewR = computed(() =>
+  resultText.value && isWkt(resultText.value) ? resultText.value : '')
 
 function resetParams() {
   Object.keys(dyn).forEach(k => delete dyn[k])
@@ -140,12 +258,15 @@ function fillSample(kind) {
 }
 
 async function run() {
-  const wkt = wkt1.value.trim()
-  if (!wkt) {
-    ElMessage.warning('请输入 WKT 几何 A')
-    return
+  const payload = { op: op.value }
+  if (needWkt1.value) {
+    const wkt = wkt1.value.trim()
+    if (!wkt) {
+      ElMessage.warning('请输入 WKT 几何 A')
+      return
+    }
+    payload.wkt = wkt
   }
-  const payload = { op: op.value, wkt }
   if (needTwo.value) {
     if (!wkt2.value.trim()) {
       ElMessage.warning(`操作 ${op.value} 需要第二个 WKT 几何`)
@@ -153,12 +274,23 @@ async function run() {
     }
     payload.wkt2 = wkt2.value.trim()
   }
+  if (op.value === 'from_wkb' && !String(dyn.wkb_hex || '').trim()) {
+    ElMessage.warning('请输入 WKB 十六进制（可先执行 to_wkb 生成）')
+    return
+  }
   for (const p of params.value) payload[p.key] = dyn[p.key]
 
   loading.value = true
   try {
     const res = await geosApi.geometry(payload)
     if (res.result !== undefined) resultText.value = res.result
+    else if (res.distance !== undefined && res.nearest) {
+      const n = res.nearest
+      const pts = n.z1 !== undefined
+        ? `A(${n.x1}, ${n.y1}, ${n.z1}) ↔ B(${n.x2}, ${n.y2}, ${n.z2})`
+        : `A(${n.x1}, ${n.y1}) ↔ B(${n.x2}, ${n.y2})`
+      resultText.value = `${res.distance}\n最近点对：${pts}`
+    }
     else if (res.bool !== undefined) resultText.value = String(res.bool) + (res.reason ? `（${res.reason}）` : '')
     else if (res.value !== undefined) resultText.value = String(res.value)
     else if (res.text !== undefined) resultText.value = res.text
@@ -183,4 +315,5 @@ async function copy(text) {
 
 <style scoped>
 .raw { margin-top: 12px; }
+.pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
 </style>
