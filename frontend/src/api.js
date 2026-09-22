@@ -20,6 +20,10 @@ export const geosApi = {
   geometry: data => api.post('/geos/geometry', data)
 }
 
+export const judgeApi = {
+  run: data => api.post('/geos/judge', data, { timeout: 120000 })
+}
+
 export const featureApi = {
   list: params => api.get('/geos/features', { params }),
   get: id => api.get(`/geos/features/${id}`),

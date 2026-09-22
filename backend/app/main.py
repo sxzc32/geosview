@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import load_server_config
 from .dem import router as dem_router
+from .judge import router as judge_router
 
 cfg = load_server_config()
 
@@ -48,6 +49,9 @@ _HOP_HEADERS = {"host", "content-length", "connection", "keep-alive",
 
 # DEM 管理与高程融合（本地文件管理 + 转发上游任务）
 app.include_router(dem_router)
+# 空间判断聚合接口（并发调上游多算子后聚合；
+# 须先于下方 /api/geos 通配代理注册，否则会被通配路由吞掉）
+app.include_router(judge_router)
 
 
 @app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
