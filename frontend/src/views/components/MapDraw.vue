@@ -15,6 +15,7 @@ import 'leaflet/dist/leaflet.css'
 import 'leaflet-draw'
 import 'leaflet-draw/dist/leaflet.draw.css'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { configApi } from '../../api'
 
 const props = defineProps({
   /** [{ geometry, height }] geometry 为 GeoJSON Polygon */
@@ -39,9 +40,20 @@ watch(activeTab, name => {
   }
 })
 
-const TILES = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+// 底图瓦片默认地址，运行时经 /api/config 获取（etc/svr.cfg 的 basemap_url）
+const TILES_DEFAULT = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
+let tilesUrl = TILES_DEFAULT
+let tileLayer = null
+
+// 拿到后端配置后热切换底图；后端不可达时保持默认地址
+configApi.get().then(c => {
+  if (c && c.basemap_url && c.basemap_url !== tilesUrl) {
+    tilesUrl = c.basemap_url
+    if (tileLayer) tileLayer.setUrl(tilesUrl)
+  }
+}).catch(() => {})
 
 function setupDrawLocal() {
   L.drawLocal.draw.toolbar.buttons.polygon = '绘制多边形区域'
@@ -103,7 +115,7 @@ function onCreated(e) {
 onMounted(() => {
   setupDrawLocal()
   map = L.map(mapEl.value, { preferCanvas: true }).setView(props.center, props.zoom)
-  L.tileLayer(TILES, TILE_OPTS).addTo(map)
+  tileLayer = L.tileLayer(tilesUrl, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
 
   const drawControl = new L.Control.Draw({

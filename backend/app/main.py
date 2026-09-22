@@ -78,6 +78,12 @@ def health():
     return {"status": "ok", "upstream": cfg["geosvr_url"]}
 
 
+@app.get("/api/config")
+def frontend_config():
+    """前端运行时配置（底图瓦片地址等，etc/svr.cfg）。"""
+    return {"basemap_url": cfg["basemap_url"]}
+
+
 # ---------- 静态资源：前端构建产物（backend/static） ----------
 STATIC_DIR = os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "static")

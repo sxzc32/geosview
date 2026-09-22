@@ -36,3 +36,7 @@ export const demApi = {
 export const taskFileUrl = (id, name) =>
   `/api/geos/task/${id}/file?name=${encodeURIComponent(name)}`
 export const taskZipUrl = id => `/api/geos/task/${id}/zip`
+
+export const configApi = {
+  get: () => api.get('/config')
+}

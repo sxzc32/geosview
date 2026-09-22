@@ -20,7 +20,7 @@ import { ref, nextTick } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { ElMessage } from 'element-plus'
-import { geosApi, demApi } from '../../api'
+import { geosApi, demApi, configApi } from '../../api'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -35,9 +35,20 @@ const feats = ref([])
 let map = null
 let layerGroup = null
 
-const TILES = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+// 底图瓦片默认地址，运行时经 /api/config 获取（etc/svr.cfg 的 basemap_url）
+const TILES_DEFAULT = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
+let tilesUrl = TILES_DEFAULT
+let tileLayer = null
+
+// 拿到后端配置后热切换底图；后端不可达时保持默认地址
+configApi.get().then(c => {
+  if (c && c.basemap_url && c.basemap_url !== tilesUrl) {
+    tilesUrl = c.basemap_url
+    if (tileLayer) tileLayer.setUrl(tilesUrl)
+  }
+}).catch(() => {})
 const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4',
   '#46f0f0', '#f032e6', '#bcf60c', '#008080', '#9a6324',
   '#800000', '#000075', '#808000', '#e6beff', '#aabfff']
@@ -52,7 +63,7 @@ const fHeight = f => {
 function ensureMap() {
   if (map) return
   map = L.map(mapEl.value, { preferCanvas: true })
-  L.tileLayer(TILES, TILE_OPTS).addTo(map)
+  tileLayer = L.tileLayer(tilesUrl, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
 }
 

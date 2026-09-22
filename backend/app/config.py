@@ -39,4 +39,7 @@ def load_server_config():
         "dem_dir": _abs(kv.get("dem_dir", "../geosserver/data/dem")),
         "geos_output_dir": _abs(kv.get("geos_output_dir",
                                        "../geosserver/data/output")),
+        "basemap_url": kv.get(
+            "basemap_url",
+            "http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg"),
     }
