@@ -40,6 +40,9 @@
         <el-tab-pane label="几何查询" name="geoquery" lazy>
           <GeoQuery />
         </el-tab-pane>
+        <el-tab-pane label="几何处理" name="process" lazy>
+          <Process />
+        </el-tab-pane>
         <el-tab-pane label="空间对象" name="features" lazy>
           <Features />
         </el-tab-pane>
@@ -62,6 +65,7 @@ import Analysis from './views/Analysis.vue'
 import Convert from './views/Convert.vue'
 import Affine from './views/Affine.vue'
 import GeoQuery from './views/GeoQuery.vue'
+import Process from './views/Process.vue'
 import TasksView from './views/Tasks.vue'
 import Features from './views/Features.vue'
 import { geosApi } from './api'
