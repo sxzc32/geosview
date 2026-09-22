@@ -28,6 +28,9 @@
         <el-tab-pane label="空间判断" name="judge" lazy>
           <Judgment />
         </el-tab-pane>
+        <el-tab-pane label="空间分析" name="analysis" lazy>
+          <Analysis />
+        </el-tab-pane>
         <el-tab-pane label="空间对象" name="features" lazy>
           <Features />
         </el-tab-pane>
@@ -46,6 +49,7 @@ import IntegrateView from './views/Integrate.vue'
 import CoverageView from './views/Coverage.vue'
 import GeometryView from './views/Geometry.vue'
 import Judgment from './views/Judgment.vue'
+import Analysis from './views/Analysis.vue'
 import TasksView from './views/Tasks.vue'
 import Features from './views/Features.vue'
 import { geosApi } from './api'

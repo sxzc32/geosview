@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from .config import load_server_config
 from .dem import router as dem_router
 from .judge import router as judge_router
+from .analysis import router as analysis_router
 
 cfg = load_server_config()
 
@@ -52,6 +53,8 @@ app.include_router(dem_router)
 # 空间判断聚合接口（并发调上游多算子后聚合；
 # 须先于下方 /api/geos 通配代理注册，否则会被通配路由吞掉）
 app.include_router(judge_router)
+# 空间分析聚合接口（地形建模/服务范围/就近分配；同样须先于通配代理注册）
+app.include_router(analysis_router)
 
 
 @app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])

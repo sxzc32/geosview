@@ -24,6 +24,12 @@ export const judgeApi = {
   run: data => api.post('/geos/judge', data, { timeout: 120000 })
 }
 
+export const analysisApi = {
+  terrain: data => api.post('/analysis/terrain', data, { timeout: 120000 }),
+  serviceArea: data => api.post('/analysis/service-area', data, { timeout: 120000 }),
+  assign: data => api.post('/analysis/assign', data, { timeout: 120000 })
+}
+
 export const featureApi = {
   list: params => api.get('/geos/features', { params }),
   get: id => api.get(`/geos/features/${id}`),

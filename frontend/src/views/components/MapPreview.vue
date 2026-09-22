@@ -23,6 +23,8 @@ const props = defineProps({
   wktB: { type: String, default: '' },
   /** WKT 文本（绿，计算结果，可选） */
   wktR: { type: String, default: '' },
+  /** 多色附加图层 [{ wkt, color, weight?, dashArray? }]（分析页站点着色等） */
+  layers: { type: Array, default: () => [] },
   height: { type: Number, default: 300 },
   legend: { type: Boolean, default: true },
   legendA: { type: String, default: '几何 A / 结果' },
@@ -43,6 +45,11 @@ watch(activeTab, name => {
   if (name === props.tabName && map) {
     setTimeout(() => { if (map) { map.invalidateSize(); fitAll() } }, 100)
   }
+})
+
+const activeSubTab = inject('activeSubTab', null)
+watch(activeSubTab, () => {
+  if (map) setTimeout(() => { if (map) { map.invalidateSize(); fitAll() } }, 100)
 })
 
 // 底图与 MapDraw.vue 同源：默认地址 + /api/config 运行时热切换
@@ -84,10 +91,9 @@ function addGeom(lg, parsed, style) {
 
 function fitAll() {
   if (!map) return
-  const boxes = [parseWKT(props.wktA), parseWKT(props.wktB), parseWKT(props.wktR)]
-    .filter(Boolean)
-    .map(p => bboxOf(p))
-    .filter(Boolean)
+  const parsed = [parseWKT(props.wktA), parseWKT(props.wktB), parseWKT(props.wktR)]
+  ;(Array.isArray(props.layers) ? props.layers : []).forEach(it => parsed.push(parseWKT(it.wkt)))
+  const boxes = parsed.filter(Boolean).map(p => bboxOf(p)).filter(Boolean)
   if (!boxes.length) return
   const lat = [Math.min(...boxes.map(b => b[0])), Math.max(...boxes.map(b => b[2]))]
   const lng = [Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[3]))]
@@ -103,12 +109,19 @@ function render() {
   if (pa) addGeom(layerGroup, pa, STYLE_A)
   if (pb) addGeom(layerGroup, pb, STYLE_B)
   if (pr) addGeom(layerGroup, pr, STYLE_R)
+  ;(Array.isArray(props.layers) ? props.layers : []).forEach(it => {
+    addGeom(layerGroup, parseWKT(it.wkt), {
+      color: it.color || '#9254de', weight: it.weight || 2,
+      fillOpacity: 0.15, dashArray: it.dashArray || ''
+    })
+  })
   hasB.value = !!pb
   hasR.value = !!pr
   fitAll()
 }
 
 watch(() => [props.wktA, props.wktB, props.wktR], render)
+watch(() => props.layers, render, { deep: true })
 
 onMounted(() => {
   map = L.map(mapEl.value, { center: [39.95, 116.05], zoom: 10 })
