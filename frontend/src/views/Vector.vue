@@ -56,14 +56,25 @@
     <!-- 新建 / 编辑对话框 -->
     <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '修改矢量数据'" width="640px" destroy-on-close>
       <el-form label-width="90px">
+        <el-form-item v-if="dlg.mode === 'create'" label="输入方式">
+          <el-radio-group v-model="dlg.inputMode">
+            <el-radio-button value="manual">手动输入</el-radio-button>
+            <el-radio-button value="draw">地图手绘</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="名称">
           <el-input v-model="dlg.form.name" maxlength="120" placeholder="如：园区东门围栏" />
         </el-form-item>
         <el-form-item label="分类">
           <el-input v-model="dlg.form.fclass" maxlength="30" placeholder="如：fence / station / camera" />
         </el-form-item>
-        <el-form-item label="WKT 几何">
+        <el-form-item v-if="dlg.inputMode !== 'draw'" label="WKT 几何">
           <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / LINESTRING (…) / POLYGON ((…))，支持 Z 坐标" />
+        </el-form-item>
+        <el-form-item v-if="dlg.mode === 'create' && dlg.inputMode === 'draw'" label="手绘几何">
+          <MapSketch :features="[]" :keep-drawn="true" :height="300" tab-name="vector-dlg"
+                     @created="onDlgDrawn" />
+          <div class="hint">在地图上用左上角工具绘制点 / 线 / 面，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
         </el-form-item>
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
@@ -92,8 +103,6 @@
         <el-button type="primary" :loading="imp.saving" @click="confirmImport">确认导入</el-button>
       </template>
     </el-dialog>
-    <!-- 单条数据预览（地图+空域） -->
-      <PreviewMap v-model:visible="pv.visible" :title="pv.title" :features="pv.features" :info="pv.info" :page-hash="pv.pageHash" />
     </el-card>
 </template>
 
@@ -103,7 +112,6 @@ import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
 import MapPreview from './components/MapPreview.vue'
-import PreviewMap from './components/PreviewMap.vue'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
 
 const loading = ref(false)
@@ -192,39 +200,30 @@ function onDrawn(geometry) {
 function openCreate(wkt = '') {
   dlg.mode = 'create'
   dlg.id = null
+  dlg.inputMode = 'manual'
   dlg.form = { name: '', fclass: '', wkt, properties: '' }
   dlg.visible = true
 }
 
-const pv = reactive({ visible: false, title: '', features: [], info: [], pageHash: '' })
-
-/** 单条预览：弹层底图上高亮该空域要素 */
-function openPreview(row) {
-  const g = toGeojson(parseWKT(row.wkt))
-  if (!g) {
-    ElMessage.warning('该记录 WKT 无法解析，无法预览')
+/** 新建弹层内手绘完成 → 自动填入 WKT */
+function onDlgDrawn(geometry) {
+  const wkt = geomToWkt(geometry)
+  if (!wkt) {
+    ElMessage.error('该图形无法转换为 WKT')
     return
   }
-  let props = '-'
-  if (row.properties && Object.keys(row.properties).length) {
-    try { props = JSON.stringify(row.properties) } catch { props = '-' }
-  }
-  pv.title = `预览 - ${row.name || '#' + row.id}`
-  pv.pageHash = `preview/vector/${row.id}`
-  pv.features = [{ type: 'Feature', properties: { name: row.name || String(row.id) }, geometry: g }]
-  pv.info = [
-    { label: 'ID', value: row.id },
-    { label: '名称', value: row.name || '-' },
-    { label: '分类', value: row.fclass || '-' },
-    { label: '类型', value: typeOf(row.wkt) },
-    { label: '属性', value: props },
-    { label: 'WKT', value: row.wkt.length > 96 ? row.wkt.slice(0, 96) + '…' : row.wkt }
-  ]
-  pv.visible = true
+  dlg.form.wkt = wkt
+  ElMessage.success('已根据手绘生成 WKT，可切回「手动输入」查看微调')
+}
+
+/** 单条预览：新窗口打开整页预览（另一页：底图 + 空域要素叠加） */
+function openPreview(row) {
+  window.open(location.origin + location.pathname + '#/preview/vector/' + row.id, '_blank')
 }
 
 function openEdit(row) {
   dlg.mode = 'edit'
+  dlg.inputMode = 'manual'
   dlg.id = row.id
   let props = ''
   if (row.properties) {
