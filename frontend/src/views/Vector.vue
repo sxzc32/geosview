@@ -93,7 +93,7 @@
       </template>
     </el-dialog>
     <!-- 单条数据预览（地图+空域） -->
-      <PreviewMap v-model:visible="pv.visible" :title="pv.title" :features="pv.features" :info="pv.info" />
+      <PreviewMap v-model:visible="pv.visible" :title="pv.title" :features="pv.features" :info="pv.info" :page-hash="pv.pageHash" />
     </el-card>
 </template>
 
@@ -196,7 +196,7 @@ function openCreate(wkt = '') {
   dlg.visible = true
 }
 
-const pv = reactive({ visible: false, title: '', features: [], info: [] })
+const pv = reactive({ visible: false, title: '', features: [], info: [], pageHash: '' })
 
 /** 单条预览：弹层底图上高亮该空域要素 */
 function openPreview(row) {
@@ -210,6 +210,7 @@ function openPreview(row) {
     try { props = JSON.stringify(row.properties) } catch { props = '-' }
   }
   pv.title = `预览 - ${row.name || '#' + row.id}`
+  pv.pageHash = `preview/vector/${row.id}`
   pv.features = [{ type: 'Feature', properties: { name: row.name || String(row.id) }, geometry: g }]
   pv.info = [
     { label: 'ID', value: row.id },

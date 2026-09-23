@@ -1,5 +1,28 @@
 <template>
-  <el-dialog :model-value="visible" :title="title" width="960px" top="6vh"
+  <!-- 整页预览模式：全屏地图 + 悬浮信息卡 -->
+  <div v-if="fullscreen" class="pv-full">
+    <div ref="mapEl" class="pv-map-full"></div>
+    <div class="pv-float">
+      <div class="pv-float-title">
+        <span>{{ title }}</span>
+        <el-button size="small" text @click="goBack">返回</el-button>
+      </div>
+      <el-descriptions v-if="info.length" :column="1" border size="small" class="pv-desc">
+        <el-descriptions-item v-for="(it, i) in info" :key="i" :label="it.label">
+          <span class="pv-val">{{ it.value }}</span>
+        </el-descriptions-item>
+      </el-descriptions>
+    </div>
+    <div class="pv-legend pv-legend-full">
+      <el-tag v-if="features.length" size="small" class="lg feat">空域要素</el-tag>
+      <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
+      <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
+      <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>
+    </div>
+  </div>
+
+  <!-- 弹层预览模式 -->
+  <el-dialog v-else :model-value="visible" :title="title" width="960px" top="6vh"
              @update:model-value="v => emit('update:visible', v)" @opened="onOpen" @closed="cleanup">
     <div v-loading="loading">
       <el-descriptions v-if="info.length" :column="2" border size="small" class="pv-desc">
@@ -11,17 +34,21 @@
       <div class="pv-legend">
         <el-tag v-if="features.length" size="small" class="lg feat">空域要素</el-tag>
         <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
+        <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
+        <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>
         <span class="hint">预览视图：底图 + 所选数据空域叠加，可缩放 / 拖拽查看周边空域</span>
+        <el-button v-if="pageHash" size="small" text type="primary" class="pv-page-btn"
+                   @click="openFullPage">整页打开</el-button>
       </div>
     </div>
   </el-dialog>
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { configApi } from '../../api'
+import { configApi, airspaceApi } from '../../api'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -30,6 +57,12 @@ const props = defineProps({
   features: { type: Array, default: () => [] },
   // { bounds: [[s,w],[n,e]], label }（栅格 DEM 覆盖范围矩形）
   rect: { type: Object, default: null },
+  // { url, bounds } DEM 高程渲染 PNG 叠加（地形着色/灰度）
+  image: { type: Object, default: null },
+  // 整页预览模式（无弹层，地图全屏）
+  fullscreen: { type: Boolean, default: false },
+  // 弹层内"整页打开"的 hash 路由，如 preview/dem?name=x
+  pageHash: { type: String, default: '' },
   // [{label, value}] 元信息卡
   info: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false }
@@ -37,6 +70,7 @@ const props = defineProps({
 const emit = defineEmits(['update:visible'])
 
 const mapEl = ref(null)
+const hasAirspace = ref(false)
 let map = null
 let layerGroup = null
 
@@ -58,6 +92,19 @@ configApi.get().then(c => {
   }
 }).catch(() => {})
 
+// 空域图层（/api/airspace，etc/svr.cfg airspace_file 配置的 GeoJSON）：
+// 模块级缓存一次拉取；文件缺失/非法时后端返回空集，不叠加不报错
+let airspacePromise = null
+let airspaceFc = null
+function loadAirspace() {
+  if (!airspacePromise) {
+    airspacePromise = airspaceApi.get().then(fc => {
+      airspaceFc = fc && Array.isArray(fc.features) && fc.features.length ? fc : null
+    }).catch(() => { airspaceFc = null })
+  }
+  return airspacePromise
+}
+
 function ensureMap() {
   if (map) return
   map = L.map(mapEl.value, { preferCanvas: true })
@@ -69,6 +116,11 @@ function render() {
   if (!map || !layerGroup) return
   layerGroup.clearLayers()
   const group = L.featureGroup()
+  // DEM 高程渲染影像叠加（参与视野自适应，与范围框重合）
+  if (props.image && props.image.url && props.image.bounds) {
+    L.imageOverlay(props.image.url, props.image.bounds, { opacity: 0.8 })
+      .bindTooltip('DEM 高程渲染（地形着色）', { sticky: true }).addTo(group)
+  }
   props.features.forEach((f, i) => {
     if (!f || !f.geometry) return
     const color = PALETTE[i % PALETTE.length]
@@ -92,11 +144,24 @@ function render() {
   const b = group.getBounds()
   if (b && b.isValid()) map.fitBounds(b.pad(0.15))
   else map.setView([30, 110], 4)
+  // 空域图层只叠加不参与视野自适应（避免远处样例空域把视野拉跑）
+  if (airspaceFc) {
+    L.geoJSON(airspaceFc, {
+      style: f => (f.geometry && f.geometry.type === 'LineString')
+        ? { color: '#2f6fd6', weight: 2.5, dashArray: '2 6' }
+        : { color: '#2f6fd6', weight: 2, dashArray: '8 6', fillOpacity: 0.06 },
+      pointToLayer: (_ft, latlng) => L.circleMarker(latlng, {
+        radius: 6, color: '#2f6fd6', weight: 2, fillColor: '#7aa7e8', fillOpacity: 0.8
+      })
+    }).bindTooltip(f => (f.properties && f.properties.name) || '空域', { sticky: true })
+      .addTo(layerGroup)
+  }
 }
 
 async function onOpen() {
   await nextTick()
   ensureMap()
+  loadAirspace().then(() => { hasAirspace.value = !!airspaceFc; if (map) render() })
   setTimeout(() => {
     if (map) {
       map.invalidateSize()
@@ -105,13 +170,30 @@ async function onOpen() {
   }, 100)
 }
 
-// 弹层打开期间数据异步到位（如 DEM 元信息 / 覆盖范围）后重渲染
-watch(() => [props.features, props.rect], () => { if (map) render() })
+// 弹层打开期间数据异步到位（如 DEM 元信息 / 覆盖范围 / 渲染影像）后重渲染
+watch(() => [props.features, props.rect, props.image], () => { if (map) render() })
+
+/** 整页打开：新窗口走 hash 预览路由（App.vue 识别 #/preview/...） */
+function openFullPage() {
+  window.open(location.origin + location.pathname + '#/' + props.pageHash, '_blank')
+}
+
+function goBack() {
+  location.hash = ''
+  history.back()
+}
+
+// 整页模式挂载即渲染；弹层模式保持 opened 事件驱动
+onMounted(() => {
+  if (props.fullscreen && props.visible) onOpen()
+})
 
 /** 关闭时释放地图实例，下次打开重建（避免容器尺寸变化导致渲染异常） */
 function cleanup() {
   if (map) { map.remove(); map = null; layerGroup = null }
 }
+
+onBeforeUnmount(cleanup)
 </script>
 
 <style scoped>
@@ -122,4 +204,22 @@ function cleanup() {
 .pv-legend .lg { background: #fff; }
 .pv-legend .feat { color: #e6194b; border-color: #e6194b; }
 .pv-legend .rect { color: #f7ba2a; border-color: #f7ba2a; }
+.pv-legend .dem { color: #7a5230; border-color: #b8823f; }
+.pv-legend .air { color: #2f6fd6; border-color: #2f6fd6; }
+.pv-legend .hint { color: #909399; font-size: 12px; }
+.pv-legend .pv-page-btn { margin-left: auto; }
+
+/* 整页预览模式 */
+.pv-full { position: fixed; inset: 0; z-index: 2000; background: #f5f7fa; }
+.pv-map-full { position: absolute; inset: 0; }
+.pv-float {
+  position: absolute; top: 16px; left: 16px; max-width: 420px; max-height: 70vh;
+  overflow: auto; background: rgba(255, 255, 255, 0.94); border-radius: 6px;
+  padding: 10px 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+}
+.pv-float-title {
+  display: flex; justify-content: space-between; align-items: center;
+  font-weight: 600; margin-bottom: 8px; gap: 16px;
+}
+.pv-legend-full { position: absolute; left: 16px; bottom: 16px; margin: 0; }
 </style>

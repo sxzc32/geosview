@@ -1,0 +1,88 @@
+<template>
+  <PreviewMap v-if="ready" :fullscreen="true" :visible="true" :title="pvTitle"
+              :features="pvFeatures" :rect="pvRect" :image="pvImage" :info="pvInfo" />
+  <div v-else class="fp-loading" v-loading="true" element-loading-text="加载预览数据…"></div>
+</template>
+
+<script setup>
+/**
+ * 整页预览（差异9）：hash 路由 #/preview/vector/:id 与 #/preview/dem?name=xxx，
+ * 由 App.vue 在哈希匹配时挂载本组件（SPA 无 vue-router，弹层"整页打开"新窗口直达）。
+ */
+import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { demApi, featureApi } from '../../api'
+import PreviewMap from './PreviewMap.vue'
+
+const ready = ref(false)
+const pvTitle = ref('数据预览')
+const pvFeatures = ref([])
+const pvRect = ref(null)
+const pvImage = ref(null)
+const pvInfo = ref([])
+
+function bboxToBounds(b) {
+  return b && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]
+    ? [[b[1], b[0]], [b[3], b[2]]] : null
+}
+
+/** 矢量整页预览：#/preview/vector/:id */
+async function openVector(id) {
+  const resp = await featureApi.get(id)
+  const f = resp && (resp.feature || resp)
+  if (!f || !f.wkt) throw new Error('要素不存在或无 WKT')
+  pvTitle.value = `预览 - ${f.name || '#' + f.id}`
+  let props = '-'
+  if (f.properties && Object.keys(f.properties).length) {
+    try { props = JSON.stringify(f.properties) } catch { props = '-' }
+  }
+  pvInfo.value = [
+    { label: 'ID', value: f.id },
+    { label: '名称', value: f.name || '-' },
+    { label: '分类', value: f.fclass || '-' },
+    { label: '属性', value: props }
+  ]
+  const { parseWKT } = await import('../../wkt.js')
+  const g = f.geometry || parseWKT(f.wkt)
+  if (g) {
+    pvFeatures.value = [{ type: 'Feature', properties: { name: f.name || String(f.id) }, geometry: g }]
+  }
+  ready.value = true
+}
+
+/** 栅格整页预览：#/preview/dem?name=xxx（范围框 + 高程渲染叠加） */
+async function openDem(name) {
+  const meta = await demApi.preview(name)
+  pvTitle.value = `预览 - ${meta.name}`
+  pvInfo.value = [{ label: '文件名', value: meta.name }, { label: '格式', value: meta.format || '-' }]
+  const bounds = bboxToBounds(meta.bbox)
+  if (bounds) {
+    pvRect.value = { bounds, label: meta.name }
+    try {
+      const rm = await demApi.renderMeta(meta.name)
+      pvInfo.value = [...pvInfo.value,
+        { label: '最低高程 (m)', value: rm.elev_min }, { label: '最高高程 (m)', value: rm.elev_max }]
+      pvImage.value = { url: demApi.renderUrl(meta.name), bounds }
+    } catch (_) { /* 该格式不支持渲染，仅显示范围框 */ }
+  }
+  ready.value = true
+}
+
+onMounted(async () => {
+  const h = decodeURIComponent(location.hash || '')
+  try {
+    let m = h.match(/^#\/preview\/vector\/(\d+)/)
+    if (m) return await openVector(Number(m[1]))
+    m = h.match(/^#\/preview\/dem\?name=([^&]+)/)
+    if (m) return await openDem(m[1])
+    ElMessage.error('预览参数不合法')
+  } catch (e) {
+    ElMessage.error(e.message || '预览加载失败')
+  }
+  ready.value = true // 即便失败也渲染空地图 + 返回入口
+})
+</script>
+
+<style scoped>
+.fp-loading { position: fixed; inset: 0; }
+</style>

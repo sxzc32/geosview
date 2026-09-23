@@ -1,5 +1,7 @@
 <template>
-  <el-container class="layout">
+  <!-- 整页预览路由（差异9）：#/preview/vector/:id 与 #/preview/dem?name=xxx -->
+  <FullPreview v-if="isPreviewPage" />
+  <el-container v-else class="layout">
     <el-header class="header" height="56px">
       <div class="title">
         <span class="logo">GeoView</span>
@@ -59,6 +61,7 @@
 
 <script setup>
 import { ref, provide, onMounted } from 'vue'
+import FullPreview from './views/components/FullPreview.vue'
 import GeoDataView from './views/GeoData.vue'
 import IntegrateView from './views/Integrate.vue'
 import CoverageView from './views/Coverage.vue'
@@ -76,6 +79,9 @@ import { geosApi } from './api'
 
 const tab = ref('dem')
 const ping = ref('down')
+
+// hash 形如 #/preview/... 时整页渲染 FullPreview（弹层"整页打开"新窗口直达）
+const isPreviewPage = (window.location.hash || '').startsWith('#/preview/')
 
 provide('switchTab', name => { tab.value = name })
 provide('activeTab', tab)

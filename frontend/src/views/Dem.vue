@@ -80,8 +80,9 @@
     </el-col>
   </el-row>
 
-  <!-- DEM 预览（地图+覆盖范围） -->
-  <PreviewMap v-model:visible="pv.visible" :title="pv.title" :rect="pv.rect" :info="pv.info" :loading="pv.loading" />
+  <!-- DEM 预览（底图 + 覆盖范围 + 高程渲染叠加） -->
+  <PreviewMap v-model:visible="pv.visible" :title="pv.title" :rect="pv.rect" :image="pv.image"
+              :info="pv.info" :loading="pv.loading" :page-hash="pv.pageHash" />
 </template>
 
 <script setup>
@@ -138,12 +139,15 @@ const PV_LABELS = {
   format: '格式', width: '宽度 (px)', height: '高度 (px)', cols: '列数', rows: '行数',
   cellsize: '格网间距', resolution: '分辨率', samples: '采样点数', nodata: 'NoData 值'
 }
-const pv = reactive({ visible: false, title: '', rect: null, info: [], loading: false })
+const pv = reactive({ visible: false, title: '', rect: null, image: null, info: [], loading: false,
+  pageHash: '' })
 
 /** 单条预览：弹层底图上框出 DEM 覆盖范围（空域范围），解析不出范围时仅元信息 */
 async function openPreview(row) {
   pv.title = `预览 - ${row.name}`
   pv.rect = null
+  pv.image = null
+  pv.pageHash = `preview/dem?name=${encodeURIComponent(row.name)}`
   pv.info = [{ label: '文件名', value: row.name }, { label: '大小', value: fmtSize(row.size) }]
   pv.loading = true
   pv.visible = true
@@ -156,6 +160,13 @@ async function openPreview(row) {
     const b = Array.isArray(meta.bbox) ? meta.bbox : null
     if (b && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) {
       pv.rect = { bounds: [[b[1], b[0]], [b[3], b[2]]], label: meta.name }
+      // 高程渲染叠加（地形着色 PNG；渲染失败不阻塞预览，仅无影像）
+      try {
+        const rm = await demApi.renderMeta(row.name)
+        pv.info = [...pv.info, { label: '最低高程 (m)', value: rm.elev_min },
+                   { label: '最高高程 (m)', value: rm.elev_max }]
+        pv.image = { url: demApi.renderUrl(row.name), bounds: pv.rect.bounds }
+      } catch (_) { /* 该格式不支持渲染（如 img），预览仍显示范围框 */ }
     }
   } catch (e) {
     ElMessage.error(e.message)

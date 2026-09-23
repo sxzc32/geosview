@@ -9,10 +9,11 @@ import logging
 import os
 import re
 import struct
+import zlib
 
 import httpx
 import shapefile
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from fastapi.responses import JSONResponse
 
 from .config import load_server_config
@@ -179,20 +180,23 @@ def coverage_geojson(task_id: str):
 # ---------- 预览：元信息 + 地理范围（供前端弹层在底图上框出覆盖区域） ----------
 
 _HGT_RE = re.compile(r"^([NS])(\d{2})([EW])(\d{3})\.hgt$", re.I)
-# 只解析需要的标签：256/257 宽高，33550 像元尺度，33922 定位点
+# 预览只解析需要的标签：256/257 宽高，33550 像元尺度，33922 定位点
 _TIFF_TAGS = {256, 257, 33550, 33922}
+# 渲染额外需要：258 位深 / 259 压缩 / 273 条带偏移 / 277 波段数 /
+# 278 每条带行数 / 279 条带字节数 / 339 采样格式
+_TIFF_RENDER_TAGS = _TIFF_TAGS | {258, 259, 273, 277, 278, 279, 339}
 _TIFF_SIZE = {1: 1, 3: 2, 4: 4, 5: 8, 11: 4, 12: 8}
+_ASC_KEYS = ("ncols", "nrows", "xllcorner", "yllcorner", "xllcenter",
+             "yllcenter", "cellsize", "nodata_value")
 
 
 def _parse_asc(path: str):
     """ESRI ASCII Grid 文本头 → (info, bbox=[xmin,ymin,xmax,ymax])。"""
-    keys = ("ncols", "nrows", "xllcorner", "yllcorner", "xllcenter",
-            "yllcenter", "cellsize", "nodata_value")
     head = {}
     with open(path, encoding="utf-8", errors="ignore") as f:
         for _ in range(6):
             parts = (f.readline() or "").split()
-            if len(parts) >= 2 and parts[0].lower() in keys:
+            if len(parts) >= 2 and parts[0].lower() in _ASC_KEYS:
                 head[parts[0].lower()] = parts[1]
     if not {"ncols", "nrows", "cellsize"} <= head.keys():
         return {}, None
@@ -230,16 +234,18 @@ def _parse_hgt(name: str, path: str):
     return info, [lon, lat, lon + 1, lat + 1]
 
 
-def _parse_geotiff(path: str):
-    """最小 GeoTIFF 头解析（不依赖 GDAL）：读第一个 IFD 的
-    ImageWidth/ImageLength/ModelPixelScale/ModelTiepoint 推算范围。"""
+def _read_tiff_tags(path: str, wanted: set):
+    """读第一个 IFD 的指定标签 → (字节序'<'/'>', {tag: 值元组})。
+
+    RATIONAL 按 uint32 分子/分母对除算；解析失败返回 (None, {})。
+    """
     with open(path, "rb") as f:
         head = f.read(8)
         if len(head) < 8 or head[:2] not in (b"II", b"MM"):
-            return {}, None
+            return None, {}
         e = "<" if head[:2] == b"II" else ">"
         if struct.unpack(e + "H", head[2:4])[0] != 42:
-            return {}, None
+            return None, {}
         (off,) = struct.unpack(e + "I", head[4:8])
         f.seek(off)
         (n,) = struct.unpack(e + "H", f.read(2))
@@ -247,10 +253,10 @@ def _parse_geotiff(path: str):
         for _ in range(n):
             ent = f.read(12)
             if len(ent) < 12:
-                return {}, None
+                return None, {}
             tag, typ, cnt = struct.unpack(e + "HHI", ent[:8])
-            if tag not in _TIFF_TAGS:
-                continue  # StripOffsets 等大数组条目跳过，不读值
+            if tag not in wanted:
+                continue  # StripOffsets 等未申请的条目跳过，不读值
             size = _TIFF_SIZE.get(typ)
             if not size:
                 continue
@@ -271,9 +277,17 @@ def _parse_geotiff(path: str):
                         for i in range(0, 2 * cnt, 2))
                 else:
                     tags[tag] = struct.unpack(
-                        e + {3: "H", 4: "I", 11: "f", 12: "d"}[typ] * cnt, raw)
+                        e + {1: "B", 3: "H", 4: "I", 11: "f", 12: "d"}[typ] * cnt,
+                        raw)
             except struct.error:
-                return {}, None
+                return None, {}
+        return e, tags
+
+
+def _parse_geotiff(path: str):
+    """最小 GeoTIFF 头解析（不依赖 GDAL）：读第一个 IFD 的
+    ImageWidth/ImageLength/ModelPixelScale/ModelTiepoint 推算范围。"""
+    _, tags = _read_tiff_tags(path, _TIFF_TAGS)
     w, h = tags.get(256), tags.get(257)
     info = {}
     if w and h:
@@ -317,3 +331,215 @@ def dem_preview(name: str):
     meta.update(info)
     meta["bbox"] = bbox
     return {"ok": 1, **meta}
+
+# ---------- 渲染：DEM 灰度/地形着色出图（纯 stdlib PNG，底图叠加用） ----------
+
+def _read_asc_grid(path: str):
+    """asc 文本头之后的栅格值 → (grid 行列表, nodata)。"""
+    head, head_lines = {}, 0
+    with open(path, encoding="utf-8", errors="ignore") as f:
+        for _ in range(6):
+            line = f.readline()
+            if not line:
+                break
+            parts = line.split()
+            if len(parts) >= 2 and parts[0].lower() in _ASC_KEYS:
+                head[parts[0].lower()] = parts[1]
+                head_lines += 1
+            else:
+                break
+        body = f.read()
+    if head_lines == 0 or not {"ncols", "nrows"} <= head.keys():
+        return None, None
+    ncols, nrows = int(float(head["ncols"])), int(float(head["nrows"]))
+    if ncols <= 0 or nrows <= 0 or ncols * nrows > 64_000_000:
+        return None, None
+    try:
+        vals = [float(t) for t in body.split()]
+    except ValueError:
+        return None, None
+    if len(vals) < ncols * nrows:
+        return None, None
+    nodata = float(head.get("nodata_value", -9999))
+    return [vals[r * ncols:(r + 1) * ncols] for r in range(nrows)], nodata
+
+
+def _read_hgt_grid(path: str):
+    """SRTM .hgt 大端 int16 方阵 → (grid, nodata)。行序北→南。"""
+    side = int(round((os.path.getsize(path) // 2) ** 0.5))
+    if side <= 0:
+        return None, None
+    with open(path, "rb") as f:
+        data = f.read(side * side * 2)
+    if len(data) < side * side * 2:
+        return None, None
+    vals = struct.unpack(">%dh" % (side * side), data)
+    return [list(vals[r * side:(r + 1) * side]) for r in range(side)], -32768.0
+
+
+def _read_tiff_grid(path: str):
+    """未压缩单波段 GeoTIFF 条带数据 → (grid, nodata)。
+
+    支持 16/32 位整型与 32/64 位浮点；压缩/多波段/其它位深返回 None。
+    """
+    e, tags = _read_tiff_tags(path, _TIFF_RENDER_TAGS)
+    if not e:
+        return None, None
+    w, h = tags.get(256), tags.get(257)
+    comp = tags.get(259, (1,))[0]
+    offs, cnts = tags.get(273), tags.get(279)
+    if not (w and h and offs and cnts and len(offs) == len(cnts)):
+        return None, None
+    if comp != 1 or tags.get(277, (1,))[0] != 1:
+        return None, None  # 压缩 / 多波段不支持
+    bits = tags.get(258, (16,))[0]
+    sfmt = tags.get(339, (1,))[0]  # 1 uint / 2 int / 3 float
+    if bits == 16:
+        code = "H" if sfmt == 1 else "h"
+    elif bits == 32 and sfmt == 3:
+        code = "f"
+    elif bits == 32:
+        code = "I" if sfmt == 1 else "i"
+    elif bits == 64 and sfmt == 3:
+        code = "d"
+    else:
+        return None, None
+    rows_total, cols = int(h[0]), int(w[0])
+    if rows_total <= 0 or cols <= 0 or rows_total * cols > 64_000_000:
+        return None, None
+    vals = []
+    with open(path, "rb") as f:
+        for off, cnt in zip(offs, cnts):
+            f.seek(int(off))
+            raw = f.read(int(cnt))
+            vals.extend(struct.unpack(e + "%d%s" % (len(raw) * 8 // bits, code), raw))
+    if len(vals) < rows_total * cols:
+        return None, None
+    grid = [list(vals[r * cols:(r + 1) * cols]) for r in range(rows_total)]
+    if sfmt == 3:
+        return grid, float("nan")  # 浮点：NaN 视为 nodata
+    return grid, -32768.0 if bits == 16 else -9999.0
+
+
+def _is_nodata(v, nodata):
+    return v != v or (nodata is not None and v == nodata)  # NaN 或命中 nodata
+
+
+def _downsample(grid, nodata, max_px):
+    """块均值降采样 → (rows=[[(v, ok)]], vmin, vmax)。ok=False 表示空块。"""
+    nrows, ncols = len(grid), len(grid[0])
+    scale = max(nrows, ncols) / max(1, min(int(max_px), 1024))
+    if scale > 1:
+        out_h = max(1, round(nrows / scale))
+        out_w = max(1, round(ncols / scale))
+    else:
+        out_h, out_w = nrows, ncols
+    vmin, vmax = float("inf"), float("-inf")
+    rows = []
+    for r in range(out_h):
+        r0 = round(r * nrows / out_h)
+        r1 = max(round((r + 1) * nrows / out_h), r0 + 1)
+        row = []
+        for c in range(out_w):
+            c0 = round(c * ncols / out_w)
+            c1 = max(round((c + 1) * ncols / out_w), c0 + 1)
+            acc, cnt = 0.0, 0
+            for rr in grid[r0:r1]:
+                for v in rr[c0:c1]:
+                    if not _is_nodata(v, nodata):
+                        acc += v
+                        cnt += 1
+                        if v < vmin:
+                            vmin = v
+                        if v > vmax:
+                            vmax = v
+            row.append((acc / cnt, True) if cnt else (0.0, False))
+        rows.append(row)
+    if vmin == float("inf"):
+        return rows, None, None
+    return rows, vmin, vmax
+
+
+# 地形着色 ramp（低→高：绿 / 浅绿 / 黄 / 棕 / 灰白）
+_RAMP = [(0.0, (66, 140, 92)), (0.3, (152, 200, 118)), (0.55, (240, 224, 132)),
+         (0.78, (186, 142, 94)), (1.0, (238, 234, 226))]
+
+
+def _colorize(t):
+    for (t0, c0), (t1, c1) in zip(_RAMP, _RAMP[1:]):
+        if t <= t1:
+            k = 0.0 if t1 <= t0 else (t - t0) / (t1 - t0)
+            return tuple(round(a + (b - a) * k) for a, b in zip(c0, c1))
+    return _RAMP[-1][1]
+
+
+def _png_bytes(width, height, rgb_rows):
+    """打包 8bit RGB PNG（filter 0，纯 stdlib）。"""
+    raw = b"".join(b"\x00" + bytes(row) for row in rgb_rows)
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data +
+                struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) +
+            chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+@router.get("/render")
+def dem_render(name: str, mode: str = "color", max_px: int = 512, meta: int = 0):
+    """DEM 渲染出图：地形着色 / 灰度 PNG，供预览弹层叠加在底图上。
+
+    仅支持能解析出高程网格的格式（asc / hgt / 未压缩单波段 GeoTIFF），
+    img 或压缩 TIFF 返回 422。meta=1 时返回 JSON（高程范围与出图尺寸）。
+    """
+    _safe_name(name)
+    if mode not in ("color", "gray"):
+        raise HTTPException(status_code=400, detail="mode 须为 color / gray")
+    max_px = max(64, min(int(max_px), 1024))
+    path = os.path.join(CFG["dem_dir"], name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="DEM 不存在")
+    ext = os.path.splitext(name)[1].lower()
+    try:
+        if ext == ".asc":
+            grid, nodata = _read_asc_grid(path)
+        elif ext == ".hgt":
+            grid, nodata = _read_hgt_grid(path)
+        elif ext in (".tif", ".tiff"):
+            grid, nodata = _read_tiff_grid(path)
+        else:
+            grid, nodata = None, None
+    except Exception as exc:
+        logger.warning("DEM 读取失败 %s: %s", name, exc)
+        grid, nodata = None, None
+    if not grid:
+        raise HTTPException(status_code=422,
+                            detail="该格式暂不支持渲染（仅 asc / hgt / 未压缩 GeoTIFF）")
+    rows, vmin, vmax = _downsample(grid, nodata, max_px)
+    if vmin is None:
+        raise HTTPException(status_code=422, detail="无有效高程样本（全为 NoData）")
+    out_h, out_w = len(rows), len(rows[0])
+    span = (vmax - vmin) or 1.0
+    png_rows = []
+    for row in rows:
+        line = bytearray()
+        for v, ok in row:
+            if ok:
+                rgb = _colorize((v - vmin) / span) if mode == "color" \
+                    else (round((v - vmin) / span * 255),) * 3
+            else:
+                rgb = (0, 0, 0)
+            line.extend(rgb)
+        png_rows.append(line)
+    if meta:
+        return {"ok": 1, "name": name, "mode": mode,
+                "elev_min": round(vmin, 3), "elev_max": round(vmax, 3),
+                "width": out_w, "height": out_h,
+                "url": f"/api/dem/render?name={name}&mode={mode}&max_px={max_px}"}
+    resp = Response(content=_png_bytes(out_w, out_h, png_rows),
+                    media_type="image/png")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["X-Elev-Min"] = f"{vmin:.3f}"
+    resp.headers["X-Elev-Max"] = f"{vmax:.3f}"
+    return resp

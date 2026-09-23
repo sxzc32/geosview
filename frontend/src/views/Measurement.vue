@@ -107,6 +107,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { judgeApi, geosApi, featureApi } from '../api'
+// 格式化纯函数抽取至 src/measure.js（见 tests/measure.test.mjs）
+import { isFiniteNum as has, fmt, fmtNearest } from '../measure.js'
 import MapPreview from './components/MapPreview.vue'
 
 const wktA = ref('')
@@ -119,15 +121,7 @@ const busy = ref(false)
 const res = ref(null)
 const measureRows = ref([])
 
-const has = v => typeof v === 'number' && Number.isFinite(v)
-const fmt = v => (has(v) ? Number(v.toFixed(6)) : '—')
 
-function fmtNearest(n) {
-  if (!n) return '—'
-  const p1 = has(n.z1) ? `(${n.x1}, ${n.y1}, ${n.z1})` : `(${n.x1}, ${n.y1})`
-  const p2 = has(n.z2) ? `(${n.x2}, ${n.y2}, ${n.z2})` : `(${n.x2}, ${n.y2})`
-  return `${p1} ↔ ${p2}`
-}
 
 /* 2D 最近点对连线（黄色虚线叠加层） */
 const nearestLayer = computed(() => {

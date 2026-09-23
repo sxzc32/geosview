@@ -1,0 +1,111 @@
+{
+  "type": "FeatureCollection",
+  "name": "airspace",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "示例禁飞区A",
+        "kind": "禁飞区",
+        "floor_m": 0,
+        "ceiling_m": 500,
+        "note": "样例数据：替换为真实空域划设后生效"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              116.28,
+              39.88
+            ],
+            [
+              116.42,
+              39.88
+            ],
+            [
+              116.42,
+              39.96
+            ],
+            [
+              116.28,
+              39.96
+            ],
+            [
+              116.28,
+              39.88
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "示例管控区B",
+        "kind": "管控区",
+        "floor_m": 120,
+        "ceiling_m": 800,
+        "note": "样例数据：替换为真实空域划设后生效"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              116.55,
+              39.72
+            ],
+            [
+              116.72,
+              39.72
+            ],
+            [
+              116.72,
+              39.84
+            ],
+            [
+              116.55,
+              39.84
+            ],
+            [
+              116.55,
+              39.72
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "示例巡航线C",
+        "kind": "航线",
+        "floor_m": 300,
+        "ceiling_m": 300,
+        "note": "样例数据：替换为真实航线后生效"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            116.28,
+            39.96
+          ],
+          [
+            116.42,
+            39.96
+          ],
+          [
+            116.55,
+            39.84
+          ],
+          [
+            116.72,
+            39.72
+          ]
+        ]
+      }
+    }
+  ]
+}

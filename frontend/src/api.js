@@ -48,6 +48,10 @@ export const demApi = {
   },
   remove: name => api.delete(`/dem/${encodeURIComponent(name)}`),
   preview: name => api.get('/dem/preview', { params: { name } }),
+  // 渲染元信息（高程范围/出图尺寸）；PNG 本体用 <img>/imageOverlay 直连 URL
+  renderMeta: name => api.get('/dem/render', { params: { name, meta: 1 } }),
+  renderUrl: (name, mode = 'color') =>
+    `/api/dem/render?name=${encodeURIComponent(name)}&mode=${mode}`,
   rename: (oldName, newName) =>
     api.post('/dem/rename', { old: oldName, new: newName }),
   merge: data => api.post('/dem/merge', data, { timeout: 120000 }),
@@ -58,6 +62,11 @@ export const demApi = {
 export const taskFileUrl = (id, name) =>
   `/api/geos/task/${id}/file?name=${encodeURIComponent(name)}`
 export const taskZipUrl = id => `/api/geos/task/${id}/zip`
+
+// 空域叠加图层（etc/svr.cfg airspace_file 配置的 GeoJSON，缺失时返回空集）
+export const airspaceApi = {
+  get: () => api.get('/airspace')
+}
 
 export const configApi = {
   get: () => api.get('/config')
