@@ -37,7 +37,7 @@
     </el-collapse-transition>
 
     <el-row :gutter="12">
-      <el-col :span="13">
+      <el-col :span="24">
         <el-table :data="rows" size="small" stripe highlight-current-row @current-change="row => (selected = row)">
           <el-table-column prop="id" label="ID" width="64" />
           <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip />
@@ -48,8 +48,9 @@
             </template>
           </el-table-column>
           <el-table-column prop="wkt" label="WKT" min-width="180" show-overflow-tooltip />
-          <el-table-column label="操作" width="140" fixed="right">
+          <el-table-column label="操作" width="176" fixed="right">
             <template #default="{ row }">
+              <el-button link type="success" size="small" @click="onRowPreview(row)">预览</el-button>
               <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-popconfirm title="确认删除该空间对象？" @confirm="doDelete(row)">
                 <template #reference>
@@ -70,22 +71,23 @@
           />
         </div>
       </el-col>
-      <el-col :span="11">
-        <MapPreview
-          :wkt-a="selected ? selected.wkt : ''"
-          :wkt-b="queryOpen && queryForm.wkt ? queryForm.wkt : ''"
-          :height="420"
-          :tab-name="'features'"
-          :legend-a="queryOpen && queryForm.wkt ? '选中对象' : '选中对象'"
-          legend-b="查询几何"
-          :legend-r="'结果'"
-          :wkt-r="''"
-        />
-        <div class="hint" style="margin-top: 6px">
-          点击表格行在地图上查看对象{{ queryOpen && queryForm.wkt ? '；红色为查询几何，可目视核对空间关系' : '' }}
-        </div>
-      </el-col>
     </el-row>
+
+    <!-- 需求 11：点击行内「预览」后，才在下方展示空间对象与地图叠加 -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（蓝 = 空间对象，红 = 查询几何）</el-divider>
+      <MapPreview
+        :wkt-a="selected ? selected.wkt : ''"
+        :wkt-b="queryOpen && queryForm.wkt ? queryForm.wkt : ''"
+        :height="420"
+        :tab-name="'features'"
+        legend-a="选中对象"
+        legend-b="查询几何"
+      />
+      <div class="hint" style="margin-top: 6px">
+        点击表格行可切换对象{{ queryOpen && queryForm.wkt ? '；红色为查询几何，可目视核对空间关系' : '' }}
+      </div>
+    </template>
 
     <!-- 新建 / 编辑对话框 -->
     <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建空间对象' : '编辑空间对象'" width="640px" destroy-on-close>
@@ -128,6 +130,13 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 50
 const selected = ref(null)
+
+/** 需求 11：行内「预览」→ 下方显示该对象与地图叠加 */
+const showMap = ref(false)
+function onRowPreview(row) {
+  selected.value = row
+  showMap.value = true
+}
 const filter = reactive({ fclass: '', q: '' })
 
 const queryOpen = ref(false)
