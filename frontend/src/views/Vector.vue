@@ -14,7 +14,7 @@
 
     <el-row :gutter="12">
       <el-col :span="10">
-        <el-table :data="rows" v-loading="loading" size="small" stripe highlight-current-row
+        <el-table :data="rows" v-loading="loading" size="small" stripe highlight-current-row max-height="640"
           @current-change="row => (selected = row)">
           <el-table-column prop="id" label="ID" width="56" />
           <el-table-column prop="name" label="名称" min-width="110" show-overflow-tooltip />
@@ -26,7 +26,8 @@
           </el-table-column>
           <el-table-column label="操作" width="110" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+              <el-button link type="success" size="small" @click="openPreview(row)">预览</el-button>
+                <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
               <el-popconfirm title="确认删除该矢量数据？" @confirm="doDelete(row)">
                 <template #reference>
                   <el-button link type="danger" size="small">删除</el-button>
@@ -39,8 +40,9 @@
           </template>
         </el-table>
         <div class="pager">
-          <el-pagination v-model:current-page="page" :page-size="pageSize" :total="total"
-            layout="total, prev, pager, next" background @current-change="load" />
+          <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[50, 100, 200, 500]" :total="total"
+            layout="total, sizes, prev, pager, next" background
+              @current-change="load" @size-change="reload" />
         </div>
       </el-col>
       <el-col :span="14">
@@ -90,7 +92,9 @@
         <el-button type="primary" :loading="imp.saving" @click="confirmImport">确认导入</el-button>
       </template>
     </el-dialog>
-  </el-card>
+    <!-- 单条数据预览（地图+空域） -->
+      <PreviewMap v-model:visible="pv.visible" :title="pv.title" :features="pv.features" :info="pv.info" />
+    </el-card>
 </template>
 
 <script setup>
@@ -99,13 +103,14 @@ import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
 import MapPreview from './components/MapPreview.vue'
+import PreviewMap from './components/PreviewMap.vue'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
 
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = 50
+const pageSize = ref(100)
 const selected = ref(null)
 const filter = reactive({ fclass: '', q: '' })
 
@@ -150,7 +155,7 @@ const impStat = computed(() => {
 async function load() {
   loading.value = true
   try {
-    const params = { limit: pageSize, offset: (page.value - 1) * pageSize }
+    const params = { limit: pageSize.value, offset: (page.value - 1) * pageSize.value }
     if (filter.fclass.trim()) params.fclass = filter.fclass.trim()
     if (filter.q.trim()) params.q = filter.q.trim()
     const res = await featureApi.list(params)
@@ -189,6 +194,32 @@ function openCreate(wkt = '') {
   dlg.id = null
   dlg.form = { name: '', fclass: '', wkt, properties: '' }
   dlg.visible = true
+}
+
+const pv = reactive({ visible: false, title: '', features: [], info: [] })
+
+/** 单条预览：弹层底图上高亮该空域要素 */
+function openPreview(row) {
+  const g = toGeojson(parseWKT(row.wkt))
+  if (!g) {
+    ElMessage.warning('该记录 WKT 无法解析，无法预览')
+    return
+  }
+  let props = '-'
+  if (row.properties && Object.keys(row.properties).length) {
+    try { props = JSON.stringify(row.properties) } catch { props = '-' }
+  }
+  pv.title = `预览 - ${row.name || '#' + row.id}`
+  pv.features = [{ type: 'Feature', properties: { name: row.name || String(row.id) }, geometry: g }]
+  pv.info = [
+    { label: 'ID', value: row.id },
+    { label: '名称', value: row.name || '-' },
+    { label: '分类', value: row.fclass || '-' },
+    { label: '类型', value: typeOf(row.wkt) },
+    { label: '属性', value: props },
+    { label: 'WKT', value: row.wkt.length > 96 ? row.wkt.slice(0, 96) + '…' : row.wkt }
+  ]
+  pv.visible = true
 }
 
 function openEdit(row) {

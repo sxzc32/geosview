@@ -11,14 +11,15 @@
           <el-button size="small" @click="loadList">刷新</el-button>
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
         </div>
-        <el-table :data="dems" v-loading="loadingList" size="small" border max-height="480">
+        <el-table :data="dems" v-loading="loadingList" size="small" border max-height="640">
           <el-table-column prop="name" label="文件名" show-overflow-tooltip />
           <el-table-column label="大小" width="90">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
           </el-table-column>
           <el-table-column label="操作" width="120">
             <template #default="{ row }">
-              <el-button text type="primary" size="small" @click="doRename(row.name)">重命名</el-button>
+              <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
+                <el-button text type="primary" size="small" @click="doRename(row.name)">重命名</el-button>
               <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
                 <template #reference>
                   <el-button text type="danger" size="small">删除</el-button>
@@ -78,6 +79,9 @@
       </el-card>
     </el-col>
   </el-row>
+
+  <!-- DEM 预览（地图+覆盖范围） -->
+  <PreviewMap v-model:visible="pv.visible" :title="pv.title" :rect="pv.rect" :info="pv.info" :loading="pv.loading" />
 </template>
 
 <script setup>
@@ -85,6 +89,7 @@ import { reactive, ref, inject, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { demApi } from '../api'
 import MapDraw from './components/MapDraw.vue'
+import PreviewMap from './components/PreviewMap.vue'
 
 const switchTab = inject('switchTab', null)
 
@@ -126,6 +131,36 @@ async function doUpload({ file }) {
     ElMessage.error(e.message)
   } finally {
     uploading.value = false
+  }
+}
+
+const PV_LABELS = {
+  format: '格式', width: '宽度 (px)', height: '高度 (px)', cols: '列数', rows: '行数',
+  cellsize: '格网间距', resolution: '分辨率', samples: '采样点数', nodata: 'NoData 值'
+}
+const pv = reactive({ visible: false, title: '', rect: null, info: [], loading: false })
+
+/** 单条预览：弹层底图上框出 DEM 覆盖范围（空域范围），解析不出范围时仅元信息 */
+async function openPreview(row) {
+  pv.title = `预览 - ${row.name}`
+  pv.rect = null
+  pv.info = [{ label: '文件名', value: row.name }, { label: '大小', value: fmtSize(row.size) }]
+  pv.loading = true
+  pv.visible = true
+  try {
+    const meta = await demApi.preview(row.name)
+    const extra = Object.keys(PV_LABELS)
+      .filter(k => meta[k] != null)
+      .map(k => ({ label: PV_LABELS[k], value: meta[k] }))
+    pv.info = [{ label: '文件名', value: meta.name }, { label: '大小', value: fmtSize(meta.size) }, ...extra]
+    const b = Array.isArray(meta.bbox) ? meta.bbox : null
+    if (b && b.length === 4 && b.every(Number.isFinite) && b[2] > b[0] && b[3] > b[1]) {
+      pv.rect = { bounds: [[b[1], b[0]], [b[3], b[2]]], label: meta.name }
+    }
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    pv.loading = false
   }
 }
 

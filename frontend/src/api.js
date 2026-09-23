@@ -47,6 +47,7 @@ export const demApi = {
     return api.post('/dem/upload', fd, { timeout: 600000 })
   },
   remove: name => api.delete(`/dem/${encodeURIComponent(name)}`),
+  preview: name => api.get('/dem/preview', { params: { name } }),
   rename: (oldName, newName) =>
     api.post('/dem/rename', { old: oldName, new: newName }),
   merge: data => api.post('/dem/merge', data, { timeout: 120000 }),
