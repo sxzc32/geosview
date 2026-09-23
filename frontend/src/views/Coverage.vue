@@ -2,6 +2,30 @@
   <el-card shadow="never" class="card">
     <template #header>覆盖计算（异步任务，提交后自动跳转任务中心查看进度与产物）</template>
     <el-form :model="cov" label-width="130px" size="default">
+      <!-- DEM 地图选择：单独成行置于参数输入上方，列表分页（5 行/页）+ 勾选 + 筛选 -->
+      <el-form-item label="DEM 地图">
+        <div class="dem-picker">
+          <div class="dem-toolbar">
+            <el-input v-model="demFilter" placeholder="按文件名筛选…" clearable style="width: 220px" @input="demPage = 1" />
+            <el-button size="small" :disabled="!cov.dem_path" @click="cov.dem_path = ''">不使用地形（平坦）</el-button>
+            <span class="hint">单选勾选 DEM 参与覆盖计算；不选 = 平坦地形。DEM 文件在「地理空间数据管理-栅格数据」页导入维护</span>
+          </div>
+          <el-table :data="pagedDems" v-loading="loadingDems" size="small" border max-height="232"
+                    highlight-current-row @row-click="r => (cov.dem_path = r.name)">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="cov.dem_path" :value="row.name"><span></span></el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="文件名" show-overflow-tooltip />
+            <el-table-column label="大小" width="96">
+              <template #default="{ row }">{{ fmtSize(row.size) }}</template>
+            </el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="demPage" :page-size="5" :total="filteredDems.length"
+                         layout="total, prev, pager, next" background size="small" class="dem-pager" />
+        </div>
+      </el-form-item>
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="经度 lon" required>
@@ -67,14 +91,6 @@
             <el-input-number v-model="cov.step_distance" :controls="false" style="width: 100%" />
           </el-form-item>
         </el-col>
-        <el-col :span="8">
-          <el-form-item label="DEM 地图">
-            <el-select v-model="cov.dem_path" placeholder="不使用地形（平坦）" clearable style="width: 100%">
-              <el-option v-for="d in dems" :key="d.name" :label="d.name" :value="d.name" />
-            </el-select>
-            <div class="hint">DEM 文件在「DEM 管理」页上传维护</div>
-          </el-form-item>
-        </el-col>
       </el-row>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitCov">提交覆盖计算</el-button>
@@ -84,7 +100,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, inject, onMounted } from 'vue'
+import { reactive, ref, computed, inject, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, demApi } from '../api'
 
@@ -106,12 +122,35 @@ const cov = reactive({
 })
 const dems = ref([])
 const loading = ref(false)
+const loadingDems = ref(false)
+const demFilter = ref('')
+const demPage = ref(1)
+
+/** 筛选 → 分页（5 行/页） */
+const filteredDems = computed(() => {
+  const kw = demFilter.value.trim().toLowerCase()
+  return kw ? dems.value.filter(d => String(d.name || '').toLowerCase().includes(kw)) : dems.value
+})
+const pagedDems = computed(() => filteredDems.value.slice((demPage.value - 1) * 5, demPage.value * 5))
+
+function fmtSize(n) {
+  const v = Number(n)
+  if (!Number.isFinite(v) || v < 0) return '-'
+  const u = ['B', 'KB', 'MB', 'GB']
+  let i = 0
+  let x = v
+  while (x >= 1024 && i < u.length - 1) { x /= 1024; i++ }
+  return `${x.toFixed(i === 0 || x >= 100 ? 0 : 1)} ${u[i]}`
+}
 
 async function loadDems() {
+  loadingDems.value = true
   try {
     const data = await demApi.list()
     dems.value = data.dems || []
-  } catch (e) { /* DEM 列表失败不阻塞覆盖计算 */ }
+  } catch (e) { /* DEM 列表失败不阻塞覆盖计算 */ } finally {
+    loadingDems.value = false
+  }
 }
 
 async function submitCov() {
@@ -138,4 +177,7 @@ onMounted(loadDems)
 
 <style scoped>
 .card { margin-bottom: 16px; }
+.dem-picker { width: 100%; }
+.dem-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.dem-pager { display: flex; justify-content: flex-end; margin-top: 8px; }
 </style>
