@@ -6,7 +6,7 @@
         <template #header>DEM 地图管理</template>
         <div class="upload-row">
           <el-upload :show-file-list="false" :http-request="doUpload" accept=".tif,.tiff,.asc,.hgt,.img">
-            <el-button type="primary" size="small" :loading="uploading">上传 DEM</el-button>
+            <el-button type="primary" size="small" :loading="uploading">导入 DEM</el-button>
           </el-upload>
           <el-button size="small" @click="loadList">刷新</el-button>
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
@@ -19,7 +19,7 @@
           <el-table-column label="操作" width="120">
             <template #default="{ row }">
               <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
-                <el-button text type="primary" size="small" @click="doRename(row.name)">重命名</el-button>
+                <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
               <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
                 <template #reference>
                   <el-button text type="danger" size="small">删除</el-button>

@@ -27,7 +27,7 @@
           <el-table-column label="操作" width="110" fixed="right">
             <template #default="{ row }">
               <el-button link type="success" size="small" @click="openPreview(row)">预览</el-button>
-                <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
+                <el-button link type="primary" size="small" @click="openEdit(row)">修改</el-button>
               <el-popconfirm title="确认删除该矢量数据？" @confirm="doDelete(row)">
                 <template #reference>
                   <el-button link type="danger" size="small">删除</el-button>
@@ -54,7 +54,7 @@
     </el-row>
 
     <!-- 新建 / 编辑对话框 -->
-    <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '编辑矢量数据'" width="640px" destroy-on-close>
+    <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '修改矢量数据'" width="640px" destroy-on-close>
       <el-form label-width="90px">
         <el-form-item label="名称">
           <el-input v-model="dlg.form.name" maxlength="120" placeholder="如：园区东门围栏" />
