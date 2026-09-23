@@ -9,11 +9,11 @@
       <el-upload :show-file-list="false" accept=".geojson,.json,.wkt,.txt" :http-request="importFile" class="inline-upload">
         <el-button type="warning" plain>导入数据</el-button>
       </el-upload>
-      <span class="hint">支持 GeoJSON / WKT（每行一条）；也可在右侧地图手绘点 / 线 / 面</span>
+      <span class="hint">支持 GeoJSON / WKT（每行一条）；新建时可选择「地图手绘」绘制几何，预览请点击行末「预览」按钮</span>
     </div>
 
     <el-row :gutter="12">
-      <el-col :span="10">
+      <el-col :span="24">
         <el-table :data="rows" v-loading="loading" size="small" stripe highlight-current-row max-height="640"
           @current-change="row => (selected = row)">
           <el-table-column prop="id" label="ID" width="56" />
@@ -44,12 +44,6 @@
             layout="total, sizes, prev, pager, next" background
               @current-change="load" @size-change="reload" />
         </div>
-      </el-col>
-      <el-col :span="14">
-        <MapSketch :features="geoFeatures" :selected-id="selected ? selected.id : null"
-          :height="500" tab-name="vector"
-          @created="onDrawn"
-          @select="id => (selected = rows.find(r => r.id === id) || null)" />
       </el-col>
     </el-row>
 
@@ -112,7 +106,7 @@ import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
 import MapPreview from './components/MapPreview.vue'
-import { parseWKT, toGeojson, geomToWkt } from '../wkt'
+import { parseWKT, geomToWkt } from '../wkt'
 
 const loading = ref(false)
 const rows = ref([])
@@ -138,14 +132,6 @@ const typeTag = wkt => {
   return t.startsWith('POLYGON') || t.startsWith('MULTIPOLYGON') ? 'warning'
        : t.startsWith('LINE') ? 'primary' : 'info'
 }
-
-/** 列表 → 地图渲染用 GeoJSON Feature 数组 */
-const geoFeatures = computed(() => rows.value
-  .map(r => {
-    const g = toGeojson(parseWKT(r.wkt))
-    return g ? { type: 'Feature', properties: { id: r.id, name: r.name }, geometry: g } : null
-  })
-  .filter(Boolean))
 
 /** 导入统计文案（按几何大类） */
 const impStat = computed(() => {
@@ -185,16 +171,6 @@ function resetFilter() {
   filter.fclass = ''
   filter.q = ''
   reload()
-}
-
-/** 手绘完成 → 预填 WKT 打开新建对话框 */
-function onDrawn(geometry) {
-  const wkt = geomToWkt(geometry)
-  if (!wkt) {
-    ElMessage.error('该图形无法转换为 WKT')
-    return
-  }
-  openCreate(wkt)
 }
 
 function openCreate(wkt = '') {
