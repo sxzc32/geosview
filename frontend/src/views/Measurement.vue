@@ -32,6 +32,7 @@
         <el-button @click="fillSample('tracks')">示例：双轨迹差异</el-button>
         <el-button @click="fillSample('pts3d')">示例：3D 点对</el-button>
         <el-button @click="fillSample('area')">示例：面周长 / 面积</el-button>
+        <el-button @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -97,9 +98,12 @@
       </div>
     </template>
 
-    <el-divider content-position="left">地图预览（蓝 = A，红 = B，黄虚线 = 2D 最近点对连线）</el-divider>
-    <MapPreview :wkt-a="wktA" :wkt-b="wktB" :height="340" :layers="nearestLayer"
-                :tab-name="'measure'" legend-a="几何 A" legend-b="几何 B" />
+    <!-- 点击「预览」后才显示地图与几何体叠加（需求 10） -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（蓝 = A，红 = B，黄虚线 = 2D 最近点对连线）</el-divider>
+      <MapPreview :wkt-a="wktA" :wkt-b="wktB" :height="340" :layers="nearestLayer"
+                  :tab-name="'measure'" legend-a="几何 A" legend-b="几何 B" />
+    </template>
   </el-card>
 </template>
 
@@ -110,6 +114,8 @@ import { judgeApi, geosApi, featureApi } from '../api'
 // 格式化纯函数抽取至 src/measure.js（见 tests/measure.test.mjs）
 import { isFiniteNum as has, fmt, fmtNearest } from '../measure.js'
 import MapPreview from './components/MapPreview.vue'
+
+const showMap = ref(false)
 
 const wktA = ref('')
 const wktB = ref('')

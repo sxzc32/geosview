@@ -37,6 +37,7 @@
         <el-button @click="fillSample('line3d')">示例：3D 线</el-button>
         <el-button @click="fillSample('poly2d')">示例：2D 面</el-button>
         <el-button @click="fillSample('poly3d')">示例：3D 面</el-button>
+        <el-button @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -88,11 +89,14 @@
       </div>
     </template>
 
-    <el-divider content-position="left">地图预览</el-divider>
-    <MapPreview
-      :wkt-a="wktA" :wkt-b="wktB" :height="320"
-      :tab-name="'judge'" legend-a="几何 A" legend-b="几何 B"
-    />
+    <!-- 点击「预览」后才显示地图与几何体叠加（需求 4） -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（蓝 = A，红 = B）</el-divider>
+      <MapPreview
+        :wkt-a="wktA" :wkt-b="wktB" :height="320"
+        :tab-name="'judge'" legend-a="几何 A" legend-b="几何 B"
+      />
+    </template>
   </el-card>
 </template>
 
@@ -101,6 +105,8 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { judgeApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
+
+const showMap = ref(false)
 
 const RELS = [
   { key: 'intersects', label: '相交' },

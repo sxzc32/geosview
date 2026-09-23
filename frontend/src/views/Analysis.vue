@@ -28,15 +28,19 @@
             <el-button :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
             <el-button :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
             <el-button @click="shapeWkt = SAMPLES.shape">示例：L 形面</el-button>
+            <el-button @click="showShapeMap = true">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="shapeRes">
           <el-divider content-position="left">分析结果（{{ opLabel[shapeOp] }}）</el-divider>
           <el-input :model-value="shapeRes" type="textarea" :rows="3" readonly class="mono" />
         </template>
-        <el-divider content-position="left">地图预览</el-divider>
-        <MapPreview :wkt-a="shapeWkt" :wkt-r="shapeRes" :height="300" tab-name="analysis"
-                    legend-a="输入几何" legend-r="分析结果" />
+        <!-- 点击「预览」后才显示地图与几何体叠加（需求 5） -->
+        <template v-if="showShapeMap">
+          <el-divider content-position="left">地图预览</el-divider>
+          <MapPreview :wkt-a="shapeWkt" :wkt-r="shapeRes" :height="300" tab-name="analysis"
+                      legend-a="输入几何" legend-r="分析结果" />
+        </template>
       </el-tab-pane>
 
       <!-- ============ 三角网与泰森 ============ -->
@@ -58,15 +62,18 @@
             <el-button type="primary" :loading="busy === 'delaunay'" @click="runMesh('delaunay')">德劳内三角网</el-button>
             <el-button type="success" :loading="busy === 'voronoi'" @click="runMesh('voronoi')">泰森多边形</el-button>
             <el-button @click="meshWkt = SAMPLES.mesh">示例：5 点</el-button>
+            <el-button @click="showMeshMap = true">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="meshRes">
           <el-divider content-position="left">分析结果（{{ opLabel[meshOp] }}）</el-divider>
           <el-input :model-value="meshRes" type="textarea" :rows="4" readonly class="mono" />
         </template>
-        <el-divider content-position="left">地图预览</el-divider>
-        <MapPreview :wkt-a="meshWkt" :wkt-r="meshRes" :height="300" tab-name="analysis"
-                    legend-a="输入点集" legend-r="分析结果" />
+        <template v-if="showMeshMap">
+          <el-divider content-position="left">地图预览</el-divider>
+          <MapPreview :wkt-a="meshWkt" :wkt-r="meshRes" :height="300" tab-name="analysis"
+                      legend-a="输入点集" legend-r="分析结果" />
+        </template>
       </el-tab-pane>
 
       <!-- ============ 地形建模 ============ -->
@@ -88,6 +95,7 @@
           <el-form-item>
             <el-button type="primary" :loading="busy === 'terrain'" @click="runTerrain">生成 TIN 并插值</el-button>
             <el-button @click="fillTerrainSample">示例：5 高程点 + 2 查询点</el-button>
+            <el-button @click="showTerrainMap = true">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="terrainRes">
@@ -118,9 +126,11 @@
             </el-collapse-item>
           </el-collapse>
         </template>
-        <el-divider content-position="left">地图预览</el-divider>
-        <MapPreview :wkt-a="terrainWkt" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
-                    tab-name="analysis" legend-a="高程点" legend-r="TIN 三角网" />
+        <template v-if="showTerrainMap">
+          <el-divider content-position="left">地图预览</el-divider>
+          <MapPreview :wkt-a="terrainWkt" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
+                      tab-name="analysis" legend-a="高程点" legend-r="TIN 三角网" />
+        </template>
       </el-tab-pane>
 
       <!-- ============ 站点服务 ============ -->
@@ -143,6 +153,7 @@
             <el-button type="primary" :loading="busy === 'service'" @click="runServiceArea">生成服务范围（泰森）</el-button>
             <el-button type="success" :loading="busy === 'assign'" @click="runAssign">就近分配</el-button>
             <el-button @click="sitesWkt = SAMPLES.sites; targetsWkt = SAMPLES.targets">示例：3 站点 + 4 目标</el-button>
+            <el-button @click="showSiteMap = true">预览</el-button>
           </el-form-item>
         </el-form>
 
@@ -192,8 +203,10 @@
           </el-table>
         </template>
 
-        <el-divider content-position="left">地图预览</el-divider>
-        <MapPreview :layers="siteLayers" :height="320" tab-name="analysis" :legend="false" />
+        <template v-if="showSiteMap">
+          <el-divider content-position="left">地图预览</el-divider>
+          <MapPreview :layers="siteLayers" :height="320" tab-name="analysis" :legend="false" />
+        </template>
       </el-tab-pane>
     </el-tabs>
   </el-card>
@@ -205,6 +218,12 @@ import { ElMessage } from 'element-plus'
 import { geosApi, analysisApi, featureApi } from '../api'
 import { parseWKT } from '../wkt'
 import MapPreview from './components/MapPreview.vue'
+
+/** 需求 5：各子页签点击「预览」后才显示地图叠加 */
+const showShapeMap = ref(false)
+const showMeshMap = ref(false)
+const showTerrainMap = ref(false)
+const showSiteMap = ref(false)
 
 const PALETTE = ['#1e6fff', '#e64340', '#18a058', '#f0a020', '#9254de', '#13c2c2', '#eb2f96', '#a0d911', '#fa8c16', '#2f54eb']
 

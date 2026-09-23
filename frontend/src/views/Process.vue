@@ -63,6 +63,7 @@
         <el-button @click="fillSample('river')">示例：T 形河道（骨架/中心线）</el-button>
         <el-button @click="fillSample('lshape')">示例：L 形面（三角化/边界）</el-button>
         <el-button v-if="wktOut" @click="useResult">结果作为新输入</el-button>
+        <el-button @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -76,9 +77,12 @@
       </div>
     </template>
 
-    <el-divider content-position="left">地图预览（蓝 = 输入，绿 = 结果）</el-divider>
-    <MapPreview :wkt-a="wktIn" :wkt-r="wktOut" :height="320" tab-name="process"
-                legend-a="输入几何" legend-r="处理结果" />
+    <!-- 点击「预览」后才显示地图与几何体叠加（需求 9） -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（蓝 = 输入，绿 = 结果）</el-divider>
+      <MapPreview :wkt-a="wktIn" :wkt-r="wktOut" :height="320" tab-name="process"
+                  legend-a="输入几何" legend-r="处理结果" />
+    </template>
   </el-card>
 </template>
 
@@ -88,6 +92,8 @@ import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import { parseWKT, forEachPoint } from '../wkt'
 import MapPreview from './components/MapPreview.vue'
+
+const showMap = ref(false)
 
 const OP_GROUPS = [
   {

@@ -44,6 +44,7 @@
         <el-input v-model="fclass" clearable style="width: 200px" placeholder="可选，如 fence / station" />
         <el-button type="primary" :loading="loading" style="margin-left: 12px" @click="run">执行查询</el-button>
         <el-button @click="clearResults">清空结果</el-button>
+          <el-button @click="showPreview = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -64,6 +65,14 @@
       <div v-if="!rows.length" class="hint" style="margin-top: 6px">无命中要素（可尝试放宽为 intersects 关系）</div>
     </template>
 
+    <!-- 需求 8：点击「预览」后在下方显示查询几何与命中要素的叠加 -->
+    <template v-if="showPreview">
+      <el-divider content-position="left">预览叠加（蓝 = 查询几何，绿 = 命中要素）</el-divider>
+      <MapPreview :wkt-a="queryWkt" :layers="previewLayers" :height="360"
+                  tab-name="geoquery-preview" legend-a="查询几何" />
+      <div v-if="!rows.length" class="hint" style="margin-top: 6px">暂无命中要素，仅显示查询几何；执行查询后此处叠加命中要素</div>
+    </template>
+
     <el-divider content-position="left">地图（左上角工具手绘 → 自动填入查询几何；蓝 = 命中要素，点击可选中）</el-divider>
     <MapSketch
       :features="resultFeatures" :query-geom="queryGeomObj" :keep-drawn="false"
@@ -79,6 +88,13 @@ import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
 import MapSketch from './components/MapSketch.vue'
+import MapPreview from './components/MapPreview.vue'
+
+/** 需求 8：预览叠加（点击「预览」按钮后显示） */
+const showPreview = ref(false)
+const previewLayers = computed(() =>
+  rows.value.map(r => ({ wkt: r.wkt, color: '#18a058', weight: 2.5, fillOpacity: 0.12 }))
+)
 
 const RELATIONS = [
   { key: 'intersects', label: '相交 intersects', hint: '与查询几何有任何接触（含边界），最宽松' },

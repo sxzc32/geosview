@@ -30,6 +30,7 @@
         <el-button @click="fillSample('point')">示例：点</el-button>
         <el-button @click="fillSample('multipoint')">示例：点集</el-button>
         <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
+        <el-button @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -46,17 +47,20 @@
       </el-collapse>
     </template>
 
-    <el-divider content-position="left">地图预览</el-divider>
-    <MapPreview
-      :wkt-a="previewA"
-      :wkt-b="previewB"
-      :wkt-r="previewR"
-      :height="320"
-      :tab-name="'geometry'"
-      legend-a="几何 A"
-      legend-b="几何 B"
-      legend-r="结果"
-    />
+    <!-- 点击「预览」后才显示地图与几何体叠加（需求 3） -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（蓝 = A，红 = B，绿 = 结果）</el-divider>
+      <MapPreview
+        :wkt-a="previewA"
+        :wkt-b="previewB"
+        :wkt-r="previewR"
+        :height="320"
+        :tab-name="'geometry'"
+        legend-a="几何 A"
+        legend-b="几何 B"
+        legend-r="结果"
+      />
+    </template>
   </el-card>
 </template>
 
@@ -231,6 +235,7 @@ const wkt1 = ref(SAMPLES.polygon)
 const wkt2 = ref('POLYGON ((116.40 39.95, 116.60 39.95, 116.60 40.05, 116.40 40.05, 116.40 39.95))')
 const dyn = reactive({})
 const loading = ref(false)
+const showMap = ref(false)
 const resultText = ref(null)
 const rawJson = ref('')
 

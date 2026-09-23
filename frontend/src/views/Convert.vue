@@ -23,6 +23,7 @@
         <el-button @click="input = SAMPLES.geojson">示例：GeoJSON</el-button>
         <el-button @click="input = SAMPLES.wkb">示例：WKB Hex</el-button>
         <el-button @click="clearAll">清空</el-button>
+        <el-button @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 
@@ -47,8 +48,11 @@
       </el-row>
     </template>
 
-    <el-divider content-position="left">地图预览（按转换后的 WKT）</el-divider>
-    <MapPreview :wkt-a="previewWkt" :height="280" tab-name="convert" legend-a="输入几何" />
+    <!-- 点击「预览」后才显示地图与几何体叠加（需求 6） -->
+    <template v-if="showMap">
+      <el-divider content-position="left">地图预览（按转换后的 WKT）</el-divider>
+      <MapPreview :wkt-a="previewWkt" :height="280" tab-name="convert" legend-a="输入几何" />
+    </template>
   </el-card>
 </template>
 
@@ -58,6 +62,8 @@ import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
 import MapPreview from './components/MapPreview.vue'
+
+const showMap = ref(false)
 
 const SAMPLES = {
   wkt: 'POLYGON ((116.28 39.88, 116.34 39.88, 116.34 39.91, 116.31 39.91, 116.31 39.94, 116.28 39.94, 116.28 39.88))',
