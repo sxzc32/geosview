@@ -42,8 +42,10 @@ async function openVector(id) {
     { label: '分类', value: f.fclass || '-' },
     { label: '属性', value: props }
   ]
-  const { parseWKT } = await import('../../wkt.js')
-  const g = f.geometry || parseWKT(f.wkt)
+  // parseWKT 产出大写 type（POINT 等），Leaflet L.geoJSON 类型大小写敏感，
+  // 必须经 toGeojson 转为标准 GeoJSON（Point 等），否则报 Invalid GeoJSON object
+  const { parseWKT, toGeojson } = await import('../../wkt.js')
+  const g = f.geometry || toGeojson(parseWKT(f.wkt))
   if (g) {
     pvFeatures.value = [{ type: 'Feature', properties: { name: f.name || String(f.id) }, geometry: g }]
   }

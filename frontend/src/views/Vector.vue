@@ -17,17 +17,17 @@
         <el-table :data="rows" v-loading="loading" size="small" stripe highlight-current-row max-height="640"
           @current-change="row => (selected = row)">
           <el-table-column prop="id" label="ID" width="56" />
-          <el-table-column prop="name" label="名称" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="name" label="名称" width="150" show-overflow-tooltip />
           <el-table-column prop="fclass" label="分类" width="80" show-overflow-tooltip />
           <el-table-column label="类型" width="74">
             <template #default="{ row }">
               <el-tag size="small" :type="typeTag(row.wkt)">{{ typeOf(row.wkt) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="110" fixed="right">
+          <el-table-column label="操作" width="150" fixed="right" class-name="op-col">
             <template #default="{ row }">
               <el-button link type="success" size="small" @click="openPreview(row)">预览</el-button>
-                <el-button link type="primary" size="small" @click="openEdit(row)">修改</el-button>
+              <el-button link type="primary" size="small" @click="openEdit(row)">修改</el-button>
               <el-popconfirm title="确认删除该矢量数据？" @confirm="doDelete(row)">
                 <template #reference>
                   <el-button link type="danger" size="small">删除</el-button>
@@ -331,4 +331,5 @@ onMounted(load)
 .toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
 .inline-upload { display: inline-block; }
 .pager { margin-top: 10px; display: flex; justify-content: flex-end; }
+:deep(td.op-col .cell) { white-space: nowrap; }
 </style>

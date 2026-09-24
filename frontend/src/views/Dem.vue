@@ -16,10 +16,10 @@
           <el-table-column label="大小" width="90">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="120">
+          <el-table-column label="操作" width="150" class-name="op-col">
             <template #default="{ row }">
               <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
-                <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
+              <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
               <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
                 <template #reference>
                   <el-button text type="danger" size="small">删除</el-button>
@@ -229,4 +229,5 @@ onMounted(loadList)
 <style scoped>
 .card { margin-bottom: 16px; }
 .upload-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+:deep(td.op-col .cell) { white-space: nowrap; }
 </style>
