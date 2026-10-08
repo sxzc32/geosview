@@ -11,9 +11,30 @@
       </el-form-item>
       <el-form-item v-if="needWkt1" label="WKT 几何 A">
         <el-input v-model="wkt1" type="textarea" :rows="4" class="mono" placeholder="POINT (116.3 39.9)" />
+        <div class="wkt-import">
+          <el-select v-model="sel1" filterable clearable placeholder="从矢量数据导入…"
+                     style="width: 260px" @change="w => { if (w) wkt1 = w }">
+            <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
+                       :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
+          </el-select>
+          <el-upload :show-file-list="false" accept=".wkt,.txt" :http-request="f => importWktFile('A', f)">
+            <el-button>导入 WKT 文件</el-button>
+          </el-upload>
+          <span class="hint">支持 .wkt / .txt，多行取第一条几何</span>
+        </div>
       </el-form-item>
       <el-form-item v-if="needTwo" label="WKT 几何 B">
         <el-input v-model="wkt2" type="textarea" :rows="4" class="mono" placeholder="第二几何（二元操作 / 关系判断必填）" />
+        <div class="wkt-import">
+          <el-select v-model="sel2" filterable clearable placeholder="从矢量数据导入…"
+                     style="width: 260px" @change="w => { if (w) wkt2 = w }">
+            <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
+                       :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
+          </el-select>
+          <el-upload :show-file-list="false" accept=".wkt,.txt" :http-request="f => importWktFile('B', f)">
+            <el-button>导入 WKT 文件</el-button>
+          </el-upload>
+        </div>
       </el-form-item>
       <el-form-item v-for="p in params" :key="p.key" :label="p.label">
         <el-switch v-if="p.type === 'switch'" v-model="dyn[p.key]" />
@@ -65,10 +86,43 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { geosApi } from '../api'
+import { geosApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
+
+/* ---- WKT 导入（需求 16）：矢量数据下拉 + WKT 文件上传 ---- */
+const feats = ref([])
+const sel1 = ref('')
+const sel2 = ref('')
+
+async function loadFeats() {
+  try {
+    const data = await featureApi.list({ limit: 200 })
+    feats.value = data.features || []
+  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
+}
+onMounted(loadFeats)
+
+const WKT_RE = /^\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s/i
+
+/** 导入 WKT 文件：多行文本取第一条几何行，整行填入对应几何框 */
+function importWktFile(target, { file }) {
+  const reader = new FileReader()
+  reader.onload = () => {
+    const lines = String(reader.result || '').split(/\r?\n/)
+    const line = lines.find(l => WKT_RE.test(l))
+    if (!line) {
+      ElMessage.warning('文件中未找到 WKT 几何（需以 POINT/LINESTRING/POLYGON… 开头）')
+      return
+    }
+    const wkt = line.trim()
+    if (target === 'A') { wkt1.value = wkt; sel1.value = '' }
+    else { wkt2.value = wkt; sel2.value = '' }
+    ElMessage.success(`已导入 WKT 到几何 ${target}`)
+  }
+  reader.readAsText(file)
+}
 
 const groups = [
   {
@@ -321,4 +375,8 @@ async function copy(text) {
 <style scoped>
 .raw { margin-top: 12px; }
 .pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
+.wkt-import {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  width: 100%; margin-top: 6px;
+}
 </style>
