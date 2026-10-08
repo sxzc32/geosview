@@ -50,7 +50,7 @@
     <!-- 新建 / 编辑对话框 -->
     <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '修改矢量数据'" width="640px" destroy-on-close>
       <el-form label-width="90px">
-        <el-form-item v-if="dlg.mode === 'create'" label="输入方式">
+        <el-form-item label="输入方式">
           <el-radio-group v-model="dlg.inputMode">
             <el-radio-button value="manual">手动输入</el-radio-button>
             <el-radio-button value="draw">地图手绘</el-radio-button>
@@ -65,10 +65,10 @@
         <el-form-item v-if="dlg.inputMode !== 'draw'" label="WKT 几何">
           <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / LINESTRING (…) / POLYGON ((…))，支持 Z 坐标" />
         </el-form-item>
-        <el-form-item v-if="dlg.mode === 'create' && dlg.inputMode === 'draw'" label="手绘几何">
-          <MapSketch :features="[]" :keep-drawn="true" :height="300" tab-name="vector-dlg"
+        <el-form-item v-if="dlg.inputMode === 'draw'" label="手绘几何">
+          <MapSketch :features="dlgSketchFeats" :keep-drawn="true" :height="300" tab-name="vector-dlg"
                      @created="onDlgDrawn" />
-          <div class="hint">在地图上用左上角工具绘制点 / 线 / 面，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
+          <div class="hint">{{ dlg.mode === 'edit' ? '蓝为原要素，重画后将替换其 WKT；' : '' }}在地图上用左上角工具绘制点 / 线 / 面，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
         </el-form-item>
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
@@ -106,7 +106,7 @@ import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
 import MapPreview from './components/MapPreview.vue'
-import { parseWKT, geomToWkt } from '../wkt'
+import { parseWKT, geomToWkt, toGeojson } from '../wkt'
 
 const loading = ref(false)
 const rows = ref([])
@@ -125,6 +125,14 @@ const dlg = reactive({
 })
 
 const imp = reactive({ visible: false, items: [], fclass: '', saving: false })
+
+/** 手绘参考图层：当前 WKT 转 GeoJSON 传入 MapSketch（蓝），修改模式可在原要素附近重画替换 */
+const dlgSketchFeats = computed(() => {
+  const parsed = parseWKT(dlg.form.wkt)
+  if (!parsed) return []
+  const geom = toGeojson(parsed)
+  return geom ? [{ type: 'Feature', properties: {}, geometry: geom }] : []
+})
 
 const typeOf = wkt => (String(wkt || '').match(/^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)/i) || [, '-'])[1] || '-'
 const typeTag = wkt => {
