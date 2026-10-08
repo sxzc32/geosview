@@ -99,6 +99,8 @@ def dem_rename(body: dict):
     dst = os.path.join(CFG["dem_dir"], new)
     if not os.path.isfile(src):
         raise HTTPException(status_code=404, detail="DEM 不存在")
+    if os.path.abspath(src) == os.path.abspath(dst):
+        return {"ok": 1, "name": new}  # 同名提交幂等成功，避免与自身冲突报 409
     if os.path.exists(dst):
         raise HTTPException(status_code=409, detail="目标文件名已存在")
     try:

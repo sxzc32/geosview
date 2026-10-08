@@ -155,7 +155,15 @@ async function doRename(oldName) {
       confirmButtonText: '确定',
       cancelButtonText: '取消'
     })
-    const res = await demApi.rename(oldName, String(value || '').trim())
+    const newName = String(value || '').trim()
+    // 未带扩展名时后端会沿用原扩展名，归一化后再比较，避免同名提交触发 409
+    const oldExt = oldName.includes('.') ? oldName.slice(oldName.lastIndexOf('.')) : ''
+    const normalized = oldExt && !newName.includes('.') ? newName + oldExt : newName
+    if (normalized === oldName) {
+      ElMessage.info('文件名没有改变')
+      return
+    }
+    const res = await demApi.rename(oldName, newName)
     ElMessage.success(`已重命名为 ${res.name}`)
     await loadList()
   } catch (e) {
