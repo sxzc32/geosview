@@ -423,6 +423,48 @@ def _read_tiff_grid(path: str):
     return grid, -32768.0 if bits == 16 else -9999.0
 
 
+def _read_tiff_grid_pil(path: str):
+    """PIL+numpy 兜底：压缩（LZW/DEFLATE 等）/ 8 位 GeoTIFF → 灰度网格。
+
+    纯 stdlib 的 _read_tiff_grid 仅支持未压缩 16/32/64 位单波段条带；
+    上游融合产物与外源 DEM 多为压缩 8/16 位，此路径取首波段出图。
+    大图先块均值降采样至 ≤1024，避免纯 Python 逐像元循环卡顿。
+    """
+    try:
+        import numpy as np
+        from PIL import Image
+        Image.MAX_IMAGE_PIXELS = None
+        im = Image.open(path)
+        if im.mode in ("P", "PA", "RGB", "RGBA", "LA", "CMYK", "YCbCr"):
+            im = im.convert("L")
+        arr = np.asarray(im)
+        if arr.ndim == 3:  # 未列出的多波段模式取首波段
+            arr = arr[..., 0]
+        if arr.ndim != 2:
+            return None, None
+        nrows, ncols = arr.shape
+        if nrows <= 0 or ncols <= 0 or nrows * ncols > 64_000_000:
+            return None, None
+        scale = max(nrows, ncols) / 1024
+        if scale > 1:
+            out_h = max(1, round(nrows / scale))
+            out_w = max(1, round(ncols / scale))
+            hs, ws = nrows // out_h, ncols // out_w
+            arr = arr[:hs * out_h, :ws * out_w].reshape(
+                out_h, hs, out_w, ws).mean(axis=(1, 3))
+        vals = arr.tolist()
+        if np.issubdtype(arr.dtype, np.floating):
+            nodata = float("nan")
+        elif arr.dtype == np.int16:
+            nodata = -32768.0
+        else:
+            nodata = -9999.0
+        return vals, nodata
+    except Exception as exc:
+        logger.warning("PIL 读取失败 %s: %s", path, exc)
+        return None, None
+
+
 def _is_nodata(v, nodata):
     return v != v or (nodata is not None and v == nodata)  # NaN 或命中 nodata
 
@@ -488,20 +530,12 @@ def _png_bytes(width, height, rgb_rows):
             chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
-@router.get("/render")
-def dem_render(name: str, mode: str = "color", max_px: int = 512, meta: int = 0):
-    """DEM 渲染出图：地形着色 / 灰度 PNG，供预览弹层叠加在底图上。
+def _render_response(name: str, path: str, mode: str, max_px: int, meta: int):
+    """共用渲染管线：按扩展名读网格 → 降采样 → 着色出图。
 
-    仅支持能解析出高程网格的格式（asc / hgt / 未压缩单波段 GeoTIFF），
-    img 或压缩 TIFF 返回 422。meta=1 时返回 JSON（高程范围与出图尺寸）。
+    meta=1 返回 JSON 元信息（高程范围/出图尺寸），否则返回 PNG。
+    仅支持能解析出高程网格的格式（asc / hgt / 未压缩单波段 GeoTIFF）。
     """
-    _safe_name(name)
-    if mode not in ("color", "gray"):
-        raise HTTPException(status_code=400, detail="mode 须为 color / gray")
-    max_px = max(64, min(int(max_px), 1024))
-    path = os.path.join(CFG["dem_dir"], name)
-    if not os.path.isfile(path):
-        raise HTTPException(status_code=404, detail="DEM 不存在")
     ext = os.path.splitext(name)[1].lower()
     try:
         if ext == ".asc":
@@ -510,6 +544,8 @@ def dem_render(name: str, mode: str = "color", max_px: int = 512, meta: int = 0)
             grid, nodata = _read_hgt_grid(path)
         elif ext in (".tif", ".tiff"):
             grid, nodata = _read_tiff_grid(path)
+            if grid is None:  # 压缩 / 8 位等交由 PIL+numpy 兜底
+                grid, nodata = _read_tiff_grid_pil(path)
         else:
             grid, nodata = None, None
     except Exception as exc:
@@ -537,11 +573,54 @@ def dem_render(name: str, mode: str = "color", max_px: int = 512, meta: int = 0)
     if meta:
         return {"ok": 1, "name": name, "mode": mode,
                 "elev_min": round(vmin, 3), "elev_max": round(vmax, 3),
-                "width": out_w, "height": out_h,
-                "url": f"/api/dem/render?name={name}&mode={mode}&max_px={max_px}"}
+                "width": out_w, "height": out_h}
     resp = Response(content=_png_bytes(out_w, out_h, png_rows),
                     media_type="image/png")
     resp.headers["Cache-Control"] = "no-cache"
     resp.headers["X-Elev-Min"] = f"{vmin:.3f}"
     resp.headers["X-Elev-Max"] = f"{vmax:.3f}"
+    return resp
+
+
+@router.get("/render")
+def dem_render(name: str, mode: str = "color", max_px: int = 512, meta: int = 0):
+    """DEM 渲染出图：地形着色 / 灰度 PNG，供预览弹层叠加在底图上。
+
+    仅支持能解析出高程网格的格式（asc / hgt / 未压缩单波段 GeoTIFF），
+    img 或压缩 TIFF 返回 422。meta=1 时返回 JSON（高程范围与出图尺寸）。
+    """
+    _safe_name(name)
+    if mode not in ("color", "gray"):
+        raise HTTPException(status_code=400, detail="mode 须为 color / gray")
+    max_px = max(64, min(int(max_px), 1024))
+    path = os.path.join(CFG["dem_dir"], name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="DEM 不存在")
+    resp = _render_response(name, path, mode, max_px, meta)
+    if meta and isinstance(resp, dict):
+        resp["url"] = f"/api/dem/render?name={name}&mode={mode}&max_px={max_px}"
+    return resp
+
+
+@router.get("/task-render")
+def task_render(task_id: str, name: str, mode: str = "color",
+                max_px: int = 512, meta: int = 0):
+    """任务中心预览（需求 19）：渲染上游任务产物目录中的 TIF 出图。
+
+    与 /render 同一管线，仅数据源改为 geos_output_dir/<task_id>/<name>；
+    产物多为融合/覆盖 TIF，其它格式返回 422 由前端降级提示。
+    """
+    if not _TASK_RE.match(task_id or ""):
+        raise HTTPException(status_code=400, detail="非法任务号")
+    _safe_name(name)
+    if mode not in ("color", "gray"):
+        raise HTTPException(status_code=400, detail="mode 须为 color / gray")
+    max_px = max(64, min(int(max_px), 1024))
+    path = os.path.join(CFG["geos_output_dir"], task_id, name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="任务产物不存在")
+    resp = _render_response(name, path, mode, max_px, meta)
+    if meta and isinstance(resp, dict):
+        resp["url"] = (f"/api/dem/task-render?task_id={task_id}&name={name}"
+                       f"&mode={mode}&max_px={max_px}")
     return resp

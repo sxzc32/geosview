@@ -29,6 +29,7 @@
       <el-table-column label="操作">
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="showDetail(row.task_id)">详情</el-button>
+          <el-button v-if="row.status === 'done'" text type="success" size="small" @click="previewTask(row)">预览</el-button>
           <el-button v-if="row.type === 'coverage' && row.status === 'done'" text type="primary" size="small" @click="viewMap(row.task_id)">地图查看</el-button>
           <el-button text type="primary" size="small" :disabled="row.status !== 'done'" @click="dlZip(row.task_id)">下载 ZIP</el-button>
         </template>
@@ -60,6 +61,8 @@
         <ul class="files">
           <li v-for="f in detail.files || []" :key="fname(f)">
             <a :href="taskFileUrl(detail.task_id, fname(f))" target="_blank">{{ fname(f) }}</a>
+            <el-button v-if="isTif(fname(f))" text type="success" size="small"
+                       class="file-pv" @click="openTaskPreview(detail.task_id, fname(f))">预览</el-button>
           </li>
           <li v-if="!(detail.files || []).length" class="hint">无产物文件</li>
         </ul>
@@ -73,14 +76,27 @@
       </template>
     </el-dialog>
 
+    <!-- 需求 19：任务产物 TIF 出图预览（不带底图） -->
+    <el-dialog v-model="pvVisible" :title="`任务预览 ${pvTaskId}`" width="860px" top="6vh">
+      <el-descriptions v-if="pvMeta" :column="3" border size="small" class="pv-desc">
+        <el-descriptions-item label="产物文件">{{ pvFile }}</el-descriptions-item>
+        <el-descriptions-item label="高程范围 (m)">{{ pvMeta.elev_min }} ~ {{ pvMeta.elev_max }}</el-descriptions-item>
+        <el-descriptions-item label="出图尺寸">{{ pvMeta.width }} × {{ pvMeta.height }}</el-descriptions-item>
+      </el-descriptions>
+      <div class="pv-body" v-loading="pvLoading" element-loading-text="渲染产物 TIF…">
+        <img v-if="!pvRenderFail" :src="pvUrl" @error="pvRenderFail = true" alt="任务产物预览" />
+        <el-empty v-else description="该产物暂不支持出图渲染（仅未压缩 GeoTIFF）" :image-size="80" />
+      </div>
+    </el-dialog>
+
     <MapCoverage v-model:visible="mapVisible" :task-id="mapTaskId" />
   </el-card>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
-import { geosApi, taskFileUrl, taskZipUrl } from '../api'
+import { geosApi, demApi, taskFileUrl, taskZipUrl } from '../api'
 import MapCoverage from './components/MapCoverage.vue'
 
 const INTERVAL = 3000
@@ -151,6 +167,53 @@ function dlZip(id) {
   window.open(taskZipUrl(id))
 }
 
+// ---- 需求 19：任务产物 TIF 出图预览 ----
+const pvVisible = ref(false)
+const pvTaskId = ref('')
+const pvFile = ref('')
+const pvMeta = ref(null)
+const pvLoading = ref(false)
+const pvRenderFail = ref(false)
+const pvTs = ref('')
+const pvUrl = computed(() =>
+  pvTaskId.value && pvFile.value
+    ? `${demApi.taskRenderUrl(pvTaskId.value, pvFile.value)}&_ts=${pvTs.value}` : '')
+
+const isTif = name => /\.(tif|tiff)$/i.test(name || '')
+
+/** 打开产物预览：meta 取高程范围/出图尺寸，时间戳防缓存 */
+async function openTaskPreview(taskId, name) {
+  pvTaskId.value = taskId
+  pvFile.value = name
+  pvRenderFail.value = false
+  pvLoading.value = true
+  pvVisible.value = true
+  try {
+    pvMeta.value = await demApi.taskRenderMeta(taskId, name)
+    pvTs.value = String(Date.now())
+  } catch (e) {
+    pvMeta.value = null
+    ElMessage.warning('产物渲染元信息获取失败：' + e.message)
+  } finally {
+    pvLoading.value = false
+  }
+}
+
+/** 列表行预览：取任务详情，定位首个 TIF 产物；无则提示 */
+async function previewTask(row) {
+  try {
+    const d = await geosApi.task(row.task_id)
+    const tif = (d.files || []).map(fname).find(isTif)
+    if (!tif) {
+      ElMessage.warning('该任务无可预览的 TIF 产物')
+      return
+    }
+    openTaskPreview(d.task_id || row.task_id, tif)
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
 onMounted(() => {
   load(true)
   if (auto.value) startTimer()
@@ -164,4 +227,12 @@ onBeforeUnmount(stopTimer)
 .sec { margin: 16px 0 8px; }
 .files { margin: 0; padding-left: 18px; }
 .files li { line-height: 1.9; }
+.file-pv { margin-left: 10px; }
+.pv-desc { margin-bottom: 12px; }
+.pv-body {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 260px; max-height: 62vh; overflow: auto;
+  background: #fff; border: 1px solid #dcdfe6; border-radius: 4px; padding: 12px;
+}
+.pv-body img { max-width: 100%; max-height: 58vh; object-fit: contain; image-rendering: pixelated; }
 </style>

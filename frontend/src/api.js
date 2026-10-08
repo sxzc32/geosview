@@ -55,7 +55,12 @@ export const demApi = {
   rename: (oldName, newName) =>
     api.post('/dem/rename', { old: oldName, new: newName }),
   coverageGeojson: taskId =>
-    api.get('/dem/coverage-geojson', { params: { task_id: taskId } })
+    api.get('/dem/coverage-geojson', { params: { task_id: taskId } }),
+  // 任务产物预览（需求 19）：渲染上游任务输出目录中的 TIF，与 DEM 渲染同管线
+  taskRenderMeta: (taskId, name) =>
+    api.get('/dem/task-render', { params: { task_id: taskId, name, meta: 1 } }),
+  taskRenderUrl: (taskId, name, mode = 'color') =>
+    `/api/dem/task-render?task_id=${encodeURIComponent(taskId)}&name=${encodeURIComponent(name)}&mode=${mode}`
 }
 
 export const taskFileUrl = (id, name) =>
