@@ -26,9 +26,13 @@ function bboxToBounds(b) {
     ? [[b[1], b[0]], [b[3], b[2]]] : null
 }
 
-/** 矢量整页预览：#/preview/vector/:id */
+/** 矢量整页预览：#/preview/vector/:id
+ * 目标要素橙色高亮，其余矢量数据一并上图作为周边上下文（需求 8） */
 async function openVector(id) {
-  const resp = await featureApi.get(id)
+  const [resp, listResp] = await Promise.all([
+    featureApi.get(id),
+    featureApi.list({ limit: 2000, offset: 0 }).catch(() => null) // 列表服务不可用时仍可只看目标
+  ])
   const f = resp && (resp.feature || resp)
   if (!f || !f.wkt) throw new Error('要素不存在或无 WKT')
   pvTitle.value = `预览 - ${f.name || '#' + f.id}`
@@ -45,10 +49,25 @@ async function openVector(id) {
   // parseWKT 产出大写 type（POINT 等），Leaflet L.geoJSON 类型大小写敏感，
   // 必须经 toGeojson 转为标准 GeoJSON（Point 等），否则报 Invalid GeoJSON object
   const { parseWKT, toGeojson } = await import('../../wkt.js')
-  const g = f.geometry || toGeojson(parseWKT(f.wkt))
-  if (g) {
-    pvFeatures.value = [{ type: 'Feature', properties: { name: f.name || String(f.id) }, geometry: g }]
+  const toFeat = row => {
+    const g = row.geometry || toGeojson(parseWKT(row.wkt))
+    return g
+      ? { type: 'Feature', properties: { id: row.id, name: row.name || String(row.id) }, geometry: g }
+      : null
   }
+  const feats = []
+  // 其余要素先入列（下层淡显），目标要素最后入列保证最上层
+  ;(listResp && listResp.features ? listResp.features : []).forEach(row => {
+    if (!row || row.id === id || !row.wkt) return
+    const ft = toFeat(row)
+    if (ft) feats.push(ft)
+  })
+  const target = toFeat(f)
+  if (target) {
+    target.properties.__sel = true
+    feats.push(target)
+  }
+  pvFeatures.value = feats
   ready.value = true
 }
 

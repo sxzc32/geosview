@@ -14,7 +14,8 @@
       </el-descriptions>
     </div>
     <div class="pv-legend pv-legend-full">
-      <el-tag v-if="features.length" size="small" class="lg feat">空域要素</el-tag>
+      <el-tag v-if="hasSel" size="small" class="lg sel">当前预览</el-tag>
+      <el-tag v-if="features.length" size="small" class="lg feat">其它矢量数据</el-tag>
       <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
       <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
       <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>
@@ -32,7 +33,8 @@
       </el-descriptions>
       <div ref="mapEl" class="pv-map"></div>
       <div class="pv-legend">
-        <el-tag v-if="features.length" size="small" class="lg feat">空域要素</el-tag>
+        <el-tag v-if="hasSel" size="small" class="lg sel">当前预览</el-tag>
+        <el-tag v-if="features.length" size="small" class="lg feat">其它矢量数据</el-tag>
         <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
         <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
         <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>
@@ -45,7 +47,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { configApi, airspaceApi } from '../../api'
@@ -71,6 +73,8 @@ const emit = defineEmits(['update:visible'])
 
 const mapEl = ref(null)
 const hasAirspace = ref(false)
+// 目标预览要素（properties.__sel）：橙色高亮；其余矢量数据蓝色淡显作上下文
+const hasSel = computed(() => props.features.some(f => f && f.properties && f.properties.__sel))
 let map = null
 let layerGroup = null
 
@@ -78,8 +82,6 @@ let layerGroup = null
 const TILES_DEFAULT = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
-const PALETTE = ['#e6194b', '#3cb44b', '#4363d8', '#f58231', '#911eb4',
-  '#46f0f0', '#f032e6', '#bcf60c', '#008080', '#9a6324']
 
 let tilesUrl = TILES_DEFAULT
 let tileLayer = null
@@ -121,17 +123,24 @@ function render() {
     L.imageOverlay(props.image.url, props.image.bounds, { opacity: 0.8 })
       .bindTooltip('DEM 高程渲染（地形着色）', { sticky: true }).addTo(group)
   }
-  props.features.forEach((f, i) => {
+  // 高亮要素最后渲染，保证压在其余要素之上
+  const ordered = [...props.features].sort((a, b) =>
+    ((a.properties && a.properties.__sel) ? 1 : 0) - ((b.properties && b.properties.__sel) ? 1 : 0))
+  let selLayer = null
+  ordered.forEach(f => {
     if (!f || !f.geometry) return
-    const color = PALETTE[i % PALETTE.length]
+    const sel = !!(f.properties && f.properties.__sel)
+    const color = sel ? '#ff8c00' : '#1e6fff'
     const g = L.geoJSON(f.geometry, {
-      style: { color, weight: 2.2, fillColor: color, fillOpacity: 0.15 },
+      style: { color, weight: sel ? 4 : 2, fillColor: color, fillOpacity: sel ? 0.3 : 0.12 },
       pointToLayer: (_ft, latlng) => L.circleMarker(latlng, {
-        radius: 8, color: '#1f2d3d', weight: 2, fillColor: color, fillOpacity: 1
+        radius: sel ? 9 : 6, color: sel ? '#a85a00' : '#1f2d3d', weight: sel ? 2.5 : 1.5,
+        fillColor: color, fillOpacity: sel ? 0.9 : 0.7
       })
     })
     const name = f.properties && f.properties.name
     if (name) g.bindTooltip(String(name), { sticky: true })
+    if (sel) selLayer = g
     g.addTo(group)
   })
   if (props.rect && props.rect.bounds) {
@@ -141,9 +150,14 @@ function render() {
     }).bindTooltip(props.rect.label || '覆盖 / 空域范围', { sticky: true }).addTo(group)
   }
   group.addTo(layerGroup)
-  const b = group.getBounds()
-  if (b && b.isValid()) map.fitBounds(b.pad(0.15))
-  else map.setView([30, 110], 4)
+  if (selLayer && selLayer.getBounds().isValid()) {
+    // 有目标要素时视野聚焦它（pad 大一些，周边上下文要素也能露出）
+    map.fitBounds(selLayer.getBounds().pad(0.35))
+  } else {
+    const b = group.getBounds()
+    if (b && b.isValid()) map.fitBounds(b.pad(0.15))
+    else map.setView([30, 110], 4)
+  }
   // 空域图层只叠加不参与视野自适应（避免远处样例空域把视野拉跑）
   if (airspaceFc) {
     L.geoJSON(airspaceFc, {
@@ -202,7 +216,8 @@ onBeforeUnmount(cleanup)
 .pv-map { width: 100%; height: 520px; border-radius: 4px; border: 1px solid #dcdfe6; }
 .pv-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .pv-legend .lg { background: #fff; }
-.pv-legend .feat { color: #e6194b; border-color: #e6194b; }
+.pv-legend .sel { color: #ff8c00; border-color: #ff8c00; }
+.pv-legend .feat { color: #1e6fff; border-color: #1e6fff; }
 .pv-legend .rect { color: #f7ba2a; border-color: #f7ba2a; }
 .pv-legend .dem { color: #7a5230; border-color: #b8823f; }
 .pv-legend .air { color: #2f6fd6; border-color: #2f6fd6; }
