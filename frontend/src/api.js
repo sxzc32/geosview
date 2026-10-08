@@ -41,10 +41,23 @@ export const featureApi = {
 
 export const demApi = {
   list: () => api.get('/dem/list'),
-  upload: file => {
-    const fd = new FormData()
-    fd.append('file', file)
-    return api.post('/dem/upload', fd, { timeout: 600000 })
+  // 分片上传（需求 20）：30K 切片顺序追加，规避大文件整体上传触发 413；
+  // onProgress(百分比) 可选回调
+  upload: async (file, onProgress) => {
+    if (!file.size) throw new Error('文件为空')
+    const CHUNK = 30 * 1024
+    const total = Math.ceil(file.size / CHUNK)
+    const prep = await api.post('/dem/upload/prepare', { name: file.name })
+    const uid = prep.upload_id
+    for (let seq = 0; seq < total; seq++) {
+      const blob = file.slice(seq * CHUNK, Math.min((seq + 1) * CHUNK, file.size))
+      await api.post(`/dem/upload/chunk?upload_id=${uid}&seq=${seq}`, blob, {
+        headers: { 'Content-Type': 'application/octet-stream' },
+        timeout: 120000
+      })
+      if (onProgress) onProgress(Math.round(((seq + 1) / total) * 100))
+    }
+    return api.post('/dem/upload/finish', { upload_id: uid, name: file.name })
   },
   remove: name => api.delete(`/dem/${encodeURIComponent(name)}`),
   preview: name => api.get('/dem/preview', { params: { name } }),

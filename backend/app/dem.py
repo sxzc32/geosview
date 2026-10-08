@@ -13,7 +13,8 @@ import zlib
 
 import httpx
 import shapefile
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+import uuid
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from .config import load_server_config
@@ -26,7 +27,10 @@ router = APIRouter(prefix="/api/dem")
 _DEM_EXTS = {".tif", ".tiff", ".asc", ".hgt", ".img"}
 _NAME_RE = re.compile(r"^[\w\u4e00-\u9fa5\-. ]+$")
 _TASK_RE = re.compile(r"^[\w\-]+$")
-_MAX_UPLOAD = 512 * 1024 * 1024  # 512MB
+_UID_RE = re.compile(r"^[a-f0-9]{32}$")
+# 需求 20：分片上传。前端按 30K 切片顺序追加，规避大文件整体上传触发 413
+_CHUNK_MAX = 64 * 1024
+_UPLOAD_DIR = os.path.join(CFG["dem_dir"], ".upload")
 
 # 与 main.py 的代理客户端一致：禁用 keep-alive（上游重启后旧连接会乱码）
 _client = httpx.AsyncClient(
@@ -55,29 +59,65 @@ def dem_list():
     return {"ok": 1, "dems": dems}
 
 
-@router.post("/upload")
-async def dem_upload(file: UploadFile = File(...)):
-    name = _safe_name(file.filename or "")
+def _check_dem_name(name: str) -> str:
+    """文件名 + 扩展名校验（分片上传 prepare / finish 共用）。"""
+    name = _safe_name(name)
     if os.path.splitext(name)[1].lower() not in _DEM_EXTS:
         raise HTTPException(status_code=400,
                             detail="仅支持 " + "/".join(sorted(_DEM_EXTS)))
+    return name
+
+
+@router.post("/upload/prepare")
+def dem_upload_prepare(body: dict):
+    """分片上传准备（需求 20）：校验文件名，建空分片暂存会话。"""
+    name = _check_dem_name(str(body.get("name") or ""))
+    os.makedirs(_UPLOAD_DIR, exist_ok=True)
+    uid = uuid.uuid4().hex
+    try:
+        open(os.path.join(_UPLOAD_DIR, uid + ".part"), "wb").close()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"创建上传会话失败：{exc}")
+    return {"ok": 1, "upload_id": uid, "name": name}
+
+
+@router.post("/upload/chunk")
+async def dem_upload_chunk(request: Request, upload_id: str, seq: int = -1):
+    """追加分片（需求 20）：请求体为原始字节，按到达顺序顺序追加。
+
+    前端 30K 切片顺序上传；单分片上限 64K，超出判定为切片错位拒绝。
+    """
+    if not _UID_RE.match(upload_id or ""):
+        raise HTTPException(status_code=400, detail="非法 upload_id")
+    data = await request.body()
+    if not data or len(data) > _CHUNK_MAX:
+        raise HTTPException(status_code=400, detail="分片大小非法")
+    part = os.path.join(_UPLOAD_DIR, upload_id + ".part")
+    if not os.path.isfile(part):
+        raise HTTPException(status_code=404, detail="上传会话不存在，请重新开始")
+    try:
+        with open(part, "ab") as out:
+            out.write(data)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"写入失败：{exc}")
+    return {"ok": 1, "seq": seq, "received": len(data)}
+
+
+@router.post("/upload/finish")
+def dem_upload_finish(body: dict):
+    """完成分片上传（需求 20）：暂存分片落盘到 DEM 目录。"""
+    uid = str(body.get("upload_id") or "")
+    if not _UID_RE.match(uid):
+        raise HTTPException(status_code=400, detail="非法 upload_id")
+    name = _check_dem_name(str(body.get("name") or ""))
+    part = os.path.join(_UPLOAD_DIR, uid + ".part")
+    if not os.path.isfile(part):
+        raise HTTPException(status_code=404, detail="上传会话不存在，请重新开始")
     os.makedirs(CFG["dem_dir"], exist_ok=True)
     dest = os.path.join(CFG["dem_dir"], name)
-    size = 0
     try:
-        with open(dest, "wb") as out:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > _MAX_UPLOAD:
-                    raise HTTPException(status_code=413, detail="文件过大")
-                out.write(chunk)
-    except HTTPException:
-        if os.path.exists(dest):
-            os.remove(dest)
-        raise
+        size = os.path.getsize(part)
+        os.replace(part, dest)
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"保存失败：{exc}")
     return {"ok": 1, "name": name, "size": size}

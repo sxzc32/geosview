@@ -6,7 +6,9 @@
         <template #header>DEM 地图管理</template>
         <div class="upload-row">
           <el-upload :show-file-list="false" :http-request="doUpload" accept=".tif,.tiff,.asc,.hgt,.img">
-            <el-button type="primary" size="small" :loading="uploading">导入 DEM</el-button>
+            <el-button type="primary" size="small" :loading="uploading">
+              {{ uploading ? `上传中 ${uploadPct}%` : '导入 DEM' }}
+            </el-button>
           </el-upload>
           <el-button size="small" @click="loadList">刷新</el-button>
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
@@ -44,6 +46,7 @@ import { demApi } from '../api'
 const dems = ref([])
 const loadingList = ref(false)
 const uploading = ref(false)
+const uploadPct = ref(0)
 
 function fmtSize(n) {
   if (n == null) return '-'
@@ -66,8 +69,10 @@ async function loadList() {
 
 async function doUpload({ file }) {
   uploading.value = true
+  uploadPct.value = 0
   try {
-    await demApi.upload(file)
+    // 需求 20：30K 分片上传，按钮显示进度百分比
+    await demApi.upload(file, p => { uploadPct.value = p })
     ElMessage.success(`已上传 ${file.name}`)
     await loadList()
   } catch (e) {
