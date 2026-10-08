@@ -62,9 +62,24 @@
       </el-form-item>
       <el-form-item v-if="showPreview && canPreview" label="融合预览">
         <div class="preview-wrap">
-          <MapPreview :wkt-a="vecSel.wkt" :wkt-b="tiffRectWkt" :height="320"
-                      legend-a="矢量要素（蓝）" legend-b="TIFF 覆盖范围（红虚线）" tab-name="integrate" />
-          <div class="hint">蓝为所选矢量要素，红虚线为所选 TIFF 覆盖范围；正式融合结果（叠加出图）提交后在任务中心下载查看</div>
+          <!-- 需求 18：仅出图预览所选 TIFF，不带底图 -->
+          <div class="pv-tif" v-loading="pvLoading" element-loading-text="渲染 TIFF…">
+            <img v-if="!pvRenderFail" :src="tiffRenderUrl" @error="pvRenderFail = true" alt="TIFF 预览" />
+            <el-empty v-else description="该 TIFF 暂不支持出图渲染，仅展示元信息" :image-size="80" />
+          </div>
+          <el-descriptions v-if="pvMeta" :column="3" border size="small" class="pv-desc">
+            <el-descriptions-item label="文件名">{{ pvMeta.name }}</el-descriptions-item>
+            <el-descriptions-item label="格式">{{ pvMeta.format || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="大小">{{ fmtSize(pvMeta.size) }}</el-descriptions-item>
+            <el-descriptions-item v-if="pvMeta.width && pvMeta.height" label="尺寸">
+              {{ pvMeta.width }} × {{ pvMeta.height }}
+            </el-descriptions-item>
+            <el-descriptions-item v-if="Array.isArray(pvMeta.bbox) && pvMeta.bbox.length === 4"
+                                  label="覆盖范围" :span="2">
+              {{ pvMeta.bbox.map(v => Number(Number(v).toFixed(6))).join(', ') }}
+            </el-descriptions-item>
+          </el-descriptions>
+          <div class="hint">预览为所选 TIFF 出图（不带底图）；正式融合结果提交后在任务中心预览/下载查看</div>
         </div>
       </el-form-item>
     </el-form>
@@ -75,7 +90,6 @@
 import { reactive, ref, computed, inject, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi, demApi, integrateApi } from '../api'
-import MapPreview from './components/MapPreview.vue'
 
 const switchTab = inject('switchTab', null)
 
@@ -160,25 +174,26 @@ async function loadTiffs() {
 const canPreview = computed(() => !!(vecSel.value && vecSel.value.wkt && tiffSel.value))
 const showPreview = ref(false)
 
-/** TIFF 覆盖范围矩形 → POLYGON WKT（预览红虚线）；解析失败返回空串 */
-const tiffRectWkt = ref('')
+/** 需求 18：预览仅渲染所选 TIFF 出图（不带底图），附元信息；渲染失败降级为仅元信息 */
+const pvMeta = ref(null)
+const pvLoading = ref(false)
+const pvRenderFail = ref(false)
+const pvTs = ref('')
+const tiffRenderUrl = computed(() =>
+  tiffSel.value ? `${demApi.renderUrl(tiffSel.value.name)}&_ts=${pvTs.value}` : '')
 async function togglePreview() {
   showPreview.value = !showPreview.value
   if (!showPreview.value || !tiffSel.value) return
-  tiffRectWkt.value = ''
+  pvRenderFail.value = false
+  pvLoading.value = true
   try {
-    const meta = await demApi.preview(tiffSel.value.name)
-    const b = meta && meta.bbox
-    if (Array.isArray(b) && b.length === 4) {
-      const [x0, y0, x1, y1] = b
-      const n = v => Number(Number(v).toFixed(9))
-      tiffRectWkt.value =
-        `POLYGON ((${n(x0)} ${n(y0)}, ${n(x1)} ${n(y0)}, ${n(x1)} ${n(y1)}, ${n(x0)} ${n(y1)}, ${n(x0)} ${n(y0)}))`
-    } else {
-      ElMessage.warning('该 TIFF 无法解析覆盖范围，预览仅显示矢量要素')
-    }
+    pvMeta.value = await demApi.preview(tiffSel.value.name)
+    pvTs.value = String(Date.now()) // 时间戳防缓存，避免上次渲染残留
   } catch (e) {
-    ElMessage.warning('TIFF 覆盖范围解析失败：' + e.message)
+    pvMeta.value = null
+    ElMessage.warning('TIFF 元信息获取失败：' + e.message)
+  } finally {
+    pvLoading.value = false
   }
 }
 
@@ -214,4 +229,11 @@ onMounted(() => { loadVecs(); loadTiffs() })
 .picker-pager { display: flex; justify-content: flex-end; margin-top: 8px; }
 .preview-wrap { width: 100%; }
 .preview-wrap .hint { margin-top: 6px; }
+.pv-tif {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 200px; max-height: 420px; overflow: auto;
+  background: #fff; border: 1px solid #dcdfe6; border-radius: 4px; padding: 12px;
+}
+.pv-tif img { max-width: 100%; max-height: 396px; object-fit: contain; image-rendering: pixelated; }
+.pv-desc { margin-top: 10px; }
 </style>
