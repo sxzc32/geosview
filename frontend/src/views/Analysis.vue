@@ -28,7 +28,7 @@
             <el-button :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
             <el-button :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
             <el-button @click="shapeWkt = SAMPLES.shape">示例：L 形面</el-button>
-            <el-button @click="showShapeMap = true">预览</el-button>
+            <el-button @click="openPreviewMap('shape')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="shapeRes">
@@ -38,7 +38,7 @@
         <!-- 点击「预览」后才显示地图与几何体叠加（需求 5） -->
         <template v-if="showShapeMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :wkt-a="shapeWkt" :wkt-r="shapeRes" :height="300" tab-name="analysis"
+          <MapPreview :key="`shape-${shapeEpoch}`" :wkt-a="shapeWkt" :wkt-r="shapeRes" :height="300" tab-name="analysis"
                       legend-a="输入几何" legend-r="分析结果" />
         </template>
       </el-tab-pane>
@@ -62,7 +62,7 @@
             <el-button type="primary" :loading="busy === 'delaunay'" @click="runMesh('delaunay')">德劳内三角网</el-button>
             <el-button type="success" :loading="busy === 'voronoi'" @click="runMesh('voronoi')">泰森多边形</el-button>
             <el-button @click="meshWkt = SAMPLES.mesh">示例：5 点</el-button>
-            <el-button @click="showMeshMap = true">预览</el-button>
+            <el-button @click="openPreviewMap('mesh')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="meshRes">
@@ -71,7 +71,7 @@
         </template>
         <template v-if="showMeshMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :wkt-a="meshWkt" :wkt-r="meshRes" :height="300" tab-name="analysis"
+          <MapPreview :key="`mesh-${meshEpoch}`" :wkt-a="meshWkt" :wkt-r="meshRes" :height="300" tab-name="analysis"
                       legend-a="输入点集" legend-r="分析结果" />
         </template>
       </el-tab-pane>
@@ -95,7 +95,7 @@
           <el-form-item>
             <el-button type="primary" :loading="busy === 'terrain'" @click="runTerrain">生成 TIN 并插值</el-button>
             <el-button @click="fillTerrainSample">示例：5 高程点 + 2 查询点</el-button>
-            <el-button @click="showTerrainMap = true">预览</el-button>
+            <el-button @click="openPreviewMap('terrain')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="terrainRes">
@@ -128,7 +128,7 @@
         </template>
         <template v-if="showTerrainMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :wkt-a="terrainWkt" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
+          <MapPreview :key="`terrain-${terrainEpoch}`" :wkt-a="terrainWkt" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
                       tab-name="analysis" legend-a="高程点" legend-r="TIN 三角网" />
         </template>
       </el-tab-pane>
@@ -153,7 +153,7 @@
             <el-button type="primary" :loading="busy === 'service'" @click="runServiceArea">生成服务范围（泰森）</el-button>
             <el-button type="success" :loading="busy === 'assign'" @click="runAssign">就近分配</el-button>
             <el-button @click="sitesWkt = SAMPLES.sites; targetsWkt = SAMPLES.targets">示例：3 站点 + 4 目标</el-button>
-            <el-button @click="showSiteMap = true">预览</el-button>
+            <el-button @click="openPreviewMap('site')">预览</el-button>
           </el-form-item>
         </el-form>
 
@@ -205,7 +205,7 @@
 
         <template v-if="showSiteMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :layers="siteLayers" :height="320" tab-name="analysis" :legend="false" />
+          <MapPreview :key="`site-${siteEpoch}`" :layers="siteLayers" :height="320" tab-name="analysis" :legend="false" />
         </template>
       </el-tab-pane>
     </el-tabs>
@@ -224,6 +224,19 @@ const showShapeMap = ref(false)
 const showMeshMap = ref(false)
 const showTerrainMap = ref(false)
 const showSiteMap = ref(false)
+
+/* 需求 17：每次点击「预览」递增 epoch 强制 MapPreview 重挂载（全量清空上次图层缓存，防叠加） */
+const shapeEpoch = ref(0)
+const meshEpoch = ref(0)
+const terrainEpoch = ref(0)
+const siteEpoch = ref(0)
+
+function openPreviewMap(which) {
+  if (which === 'shape') { shapeEpoch.value++; showShapeMap.value = true }
+  else if (which === 'mesh') { meshEpoch.value++; showMeshMap.value = true }
+  else if (which === 'terrain') { terrainEpoch.value++; showTerrainMap.value = true }
+  else if (which === 'site') { siteEpoch.value++; showSiteMap.value = true }
+}
 
 const PALETTE = ['#1e6fff', '#e64340', '#18a058', '#f0a020', '#9254de', '#13c2c2', '#eb2f96', '#a0d911', '#fa8c16', '#2f54eb']
 
