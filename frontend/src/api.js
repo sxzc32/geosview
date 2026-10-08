@@ -68,6 +68,11 @@ export const airspaceApi = {
   get: () => api.get('/airspace')
 }
 
+// 数据融合：矢量库要素落盘 + DEM 目录 TIFF → 上游整合异步任务
+export const integrateApi = {
+  submit: data => api.post('/integrate', data)
+}
+
 export const configApi = {
   get: () => api.get('/config')
 }

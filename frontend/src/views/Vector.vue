@@ -56,8 +56,8 @@
             <el-radio-button value="draw">地图手绘</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="名称">
-          <el-input v-model="dlg.form.name" maxlength="120" placeholder="如：园区东门围栏" />
+        <el-form-item label="名称" required>
+          <el-input v-model="dlg.form.name" maxlength="120" placeholder="必填，如：园区东门围栏" />
         </el-form-item>
         <el-form-item label="分类">
           <el-input v-model="dlg.form.fclass" maxlength="30" placeholder="如：fence / station / camera" />
@@ -211,6 +211,10 @@ function openEdit(row) {
 
 async function save() {
   const f = dlg.form
+  if (!f.name.trim()) {
+    ElMessage.warning('名称不能为空')
+    return
+  }
   if (!f.wkt.trim()) {
     ElMessage.warning('WKT 几何不能为空')
     return

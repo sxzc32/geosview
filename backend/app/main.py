@@ -18,6 +18,7 @@ from .dem import router as dem_router
 from .judge import router as judge_router
 from .analysis import router as analysis_router
 from .airspace import router as airspace_router
+from .integrate import router as integrate_router
 
 cfg = load_server_config()
 
@@ -59,6 +60,8 @@ app.include_router(analysis_router)
 # 空域叠加图层（可配置 GeoJSON；/api/airspace 不与 /api/geos 通配冲突，
 # 仍保持先于通配代理注册的习惯）
 app.include_router(airspace_router)
+# 数据融合（矢量库要素落盘 + TIFF → 上游整合任务；先于通配代理注册）
+app.include_router(integrate_router)
 
 
 @app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])

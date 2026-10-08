@@ -39,6 +39,9 @@ def load_server_config():
         "dem_dir": _abs(kv.get("dem_dir", "../geosserver/data/dem")),
         "geos_output_dir": _abs(kv.get("geos_output_dir",
                                        "../geosserver/data/output")),
+        # 数据融合矢量要素落盘目录（geos_svr 需要文件路径，绝对路径传递）
+        # 注意：上游仓库目录名是 geosserver（9 字符单 s），拼写勿错
+        "vector_dir": _abs(kv.get("vector_dir", "../geosserver/data/vector")),
         # 空域叠加图层 GeoJSON（预览弹层底图上叠加；文件缺失时前端不叠加）
         "airspace_file": _abs(kv.get("airspace_file", "data/airspace.geojson")),
         "basemap_url": kv.get(
