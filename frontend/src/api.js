@@ -54,7 +54,6 @@ export const demApi = {
     `/api/dem/render?name=${encodeURIComponent(name)}&mode=${mode}`,
   rename: (oldName, newName) =>
     api.post('/dem/rename', { old: oldName, new: newName }),
-  merge: data => api.post('/dem/merge', data, { timeout: 120000 }),
   coverageGeojson: taskId =>
     api.get('/dem/coverage-geojson', { params: { task_id: taskId } })
 }
