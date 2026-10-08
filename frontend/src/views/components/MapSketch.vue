@@ -23,6 +23,15 @@ import 'leaflet-draw'
 import 'leaflet-draw/dist/leaflet.draw.css'
 import { configApi } from '../../api'
 
+// ---- 内置闭合手势摘除（需求 18 根治）----
+// leaflet-draw 1.0.4 每次加顶点都会经 _updateFinishHandler 动态挂载闭合手势：
+// 多边形=点击起点闭合 + 双击尾点闭合；折线=点击尾点闭合。
+// 手势挂在 DRAWVERTEX 事件之后，事后 .off 永远慢一拍，且 Leaflet 1.9 的
+// _listens 严格匹配 context，必须带同样 context 才能 off。
+// 故直接置空该方法，从源头禁用全部内置闭合；完成统一走右键 / 双击地图 / 「完成」按钮。
+if (L.Draw && L.Draw.Polyline) L.Draw.Polyline.prototype._updateFinishHandler = function () {}
+if (L.Draw && L.Draw.Polygon) L.Draw.Polygon.prototype._updateFinishHandler = function () {}
+
 const props = defineProps({
   /** GeoJSON Feature 数组（列表数据可视化） */
   features: { type: Array, default: () => [] },
@@ -221,16 +230,10 @@ function onDrawDisabled() {
   map && map.doubleClickZoom.enable()
 }
 
-/** 每次加顶点：同步点数；并摘掉"点击起点闭合"与"双击尾点闭合"两个内置手势 */
+/** 每次加顶点：同步点数（内置闭合手势已在模块加载时整体摘除，见文件头部） */
 function onDrawVertex() {
   const h = activeHandler()
   if (!h || h.type === 'marker') return
-  if (h.type === 'polygon' && h._markers.length) {
-    h._markers[0].off('click', h._finishShape)
-  }
-  if (h._markers.length >= 2) {
-    h._markers[h._markers.length - 1].off('dblclick', h._finishShape)
-  }
   vertexCount.value = h._markers.length
 }
 
