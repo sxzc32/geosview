@@ -1,6 +1,13 @@
 <template>
   <div class="map-sketch">
     <div ref="mapEl" class="sketch-map" :style="{ height: height + 'px' }"></div>
+    <div v-if="drawing && hType !== 'marker'" class="sketch-bar">
+      <span>已绘 <b>{{ vertexCount }}</b> 点（{{ hType === 'polygon' ? '面至少 3 点' : '线至少 2 点' }}）</span>
+      <el-button size="small" type="primary" :disabled="vertexCount < minPts" @click="finishDraw">完成</el-button>
+      <el-button size="small" :disabled="!vertexCount" @click="undoVertex">撤销一点</el-button>
+      <el-button size="small" type="danger" plain @click="cancelDraw">取消</el-button>
+      <span class="hint">右键 / 双击地图也可完成</span>
+    </div>
     <div class="sketch-foot">
       <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形，绘制完成自动弹出录入表单</span>
       <span class="hint">蓝 = 列表要素，橙 = 选中要素，点击要素可定位到表格行</span>
@@ -9,7 +16,7 @@
 </template>
 
 <script setup>
-import { ref, watch, inject, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, inject, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet-draw'
@@ -37,6 +44,13 @@ const mapEl = ref(null)
 let map = null
 let layerGroup = null
 let tileLayer = null
+let drawControl = null
+
+// 绘制状态条：绘制中显示点数，并提供完成 / 撤销 / 取消（弥补摘掉内置闭合手势后的完成途径）
+const drawing = ref(false)
+const vertexCount = ref(0)
+const hType = ref('')
+const minPts = computed(() => (hType.value === 'polygon' ? 3 : 2))
 
 // 一级页签由 App.vue 的 activeTab 管，二级页签由 GeoData.vue 的 activeSubTab 管
 const activeSubTab = inject('activeSubTab', null)
@@ -68,12 +82,12 @@ function setupDrawLocal() {
   L.drawLocal.draw.handlers.polyline.tooltip = {
     start: '点击地图开始绘制折线',
     cont: '继续点击添加节点',
-    end: '双击任意位置完成绘制'
+    end: '继续点击添加节点；右键 / 双击 / 「完成」按钮结束绘制'
   }
   L.drawLocal.draw.handlers.polygon.tooltip = {
     start: '点击地图开始绘制多边形',
     cont: '继续点击添加节点',
-    end: '点击起始点完成绘制'
+    end: '继续点击添加节点；右键 / 双击 / 「完成」按钮结束绘制'
   }
   L.drawLocal.draw.handlers.polygon.error = '<b>出错了：</b> 边不能交叉！'
 }
@@ -132,9 +146,92 @@ function renderAndFit() {
   fitView()
 }
 
+/** 相邻重复坐标清洗（双击完成等场景可能混入重合顶点，污染数据） */
+function dedupeGeom(geom) {
+  if (!geom) return geom
+  const eq = (a, b) => a && b && a[0] === b[0] && a[1] === b[1]
+  const dedupe = pts => pts.filter((p, i) => i === 0 || !eq(p, pts[i - 1]))
+  if (geom.type === 'LineString') return { ...geom, coordinates: dedupe(geom.coordinates) }
+  if (geom.type === 'Polygon' || geom.type === 'MultiLineString') {
+    return { ...geom, coordinates: geom.coordinates.map(dedupe) }
+  }
+  if (geom.type === 'MultiPolygon') {
+    return { ...geom, coordinates: geom.coordinates.map(rings => rings.map(dedupe)) }
+  }
+  return geom
+}
+
 function onCreated(e) {
   if (!props.keepDrawn) map.removeLayer(e.layer)
-  emit('created', e.layer.toGeoJSON().geometry)
+  emit('created', dedupeGeom(e.layer.toGeoJSON().geometry))
+}
+
+// ---- 绘制交互加固 ----
+// 内置两个闭合手势是"只能画 3 个点"的元凶：起点 marker 图标层级高于透明点击热区，
+// 第 4 个点靠近起点时 click 直达起点 marker 触发闭合；双击闭合又会先混入重复顶点。
+// 故摘掉两者，统一由本组件接管：右键 / 双击地图 / 「完成」按钮三选一结束绘制。
+
+/** 当前激活的绘制 handler（leaflet-draw 内部结构，无公开枚举 API） */
+function activeHandler() {
+  if (!drawControl) return null
+  const modes = drawControl._toolbars.draw._modes
+  for (const k in modes) {
+    const h = modes[k] && modes[k].handler
+    if (h && h.enabled()) return h
+  }
+  return null
+}
+
+/** 结束绘制：先清洗双击混入的尾部重复顶点，再交由 handler 闭合 */
+function finishDraw() {
+  const h = activeHandler()
+  if (!h || typeof h._finishShape !== 'function') return
+  while (h._markers && h._markers.length > 1) {
+    const prev = map.latLngToContainerPoint(h._markers[h._markers.length - 2].getLatLng())
+    const last = map.latLngToContainerPoint(h._markers[h._markers.length - 1].getLatLng())
+    if (prev.distanceTo(last) >= 1) break
+    h.deleteLastVertex()
+  }
+  h._finishShape()
+}
+
+function undoVertex() {
+  const h = activeHandler()
+  if (h && typeof h.deleteLastVertex === 'function') h.deleteLastVertex()
+}
+
+function cancelDraw() {
+  const h = activeHandler()
+  if (h) h.disable()
+}
+
+function onDrawEnabled() {
+  const h = activeHandler()
+  hType.value = h ? h.type : ''
+  drawing.value = true
+  vertexCount.value = 0
+  // 双击留给"完成绘制"，避免地图误缩放
+  map && map.doubleClickZoom.disable()
+}
+
+function onDrawDisabled() {
+  drawing.value = false
+  vertexCount.value = 0
+  hType.value = ''
+  map && map.doubleClickZoom.enable()
+}
+
+/** 每次加顶点：同步点数；并摘掉"点击起点闭合"与"双击尾点闭合"两个内置手势 */
+function onDrawVertex() {
+  const h = activeHandler()
+  if (!h || h.type === 'marker') return
+  if (h.type === 'polygon' && h._markers.length) {
+    h._markers[0].off('click', h._finishShape)
+  }
+  if (h._markers.length >= 2) {
+    h._markers[h._markers.length - 1].off('dblclick', h._finishShape)
+  }
+  vertexCount.value = h._markers.length
 }
 
 onMounted(() => {
@@ -143,7 +240,7 @@ onMounted(() => {
   tileLayer = L.tileLayer(TILES_DEFAULT, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
 
-  const drawControl = new L.Control.Draw({
+  drawControl = new L.Control.Draw({
     position: 'topleft',
     draw: {
       polyline: { shapeOptions: { color: '#1e6fff' } },
@@ -155,6 +252,19 @@ onMounted(() => {
   })
   map.addControl(drawControl)
   map.on(L.Draw.Event.CREATED, onCreated)
+  // 绘制加固：状态条 + 摘内置闭合手势 + 统一完成入口（右键 / 双击均走 finishDraw）
+  const modes = drawControl._toolbars.draw._modes
+  Object.keys(modes).forEach(k => {
+    const h = modes[k].handler
+    if (h) {
+      h.on('enabled', onDrawEnabled)
+      h.on('disabled', onDrawDisabled)
+    }
+  })
+  map.on(L.Draw.Event.DRAWVERTEX, onDrawVertex)
+  map.on('contextmenu', () => { if (drawing.value && hType.value !== 'marker') finishDraw() })
+  map.on('dblclick', () => { if (drawing.value && hType.value !== 'marker') finishDraw() })
+  mapEl.value.addEventListener('contextmenu', e => e.preventDefault()) // 屏蔽浏览器右键菜单
   render()
   setTimeout(() => map && map.invalidateSize(), 200)
 })
@@ -171,5 +281,8 @@ watch(() => props.queryGeom, renderAndFit, { deep: true })
 <style scoped>
 .map-sketch { width: 100%; }
 .sketch-map { width: 100%; border-radius: 4px; border: 1px solid #dcdfe6; z-index: 0; }
+.sketch-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 10px;
+  background: #ecf5ff; border: 1px solid #d9ecff; border-radius: 4px; font-size: 13px; color: #409eff; }
+.sketch-bar .hint { color: #909399; }
 .sketch-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 </style>
