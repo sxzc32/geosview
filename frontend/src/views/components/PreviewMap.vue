@@ -15,7 +15,7 @@
     </div>
     <div class="pv-legend pv-legend-full">
       <el-tag v-if="hasSel" size="small" class="lg sel">当前预览</el-tag>
-      <el-tag v-if="features.length" size="small" class="lg feat">其它矢量数据</el-tag>
+      <el-tag v-if="features.length > 1" size="small" class="lg feat">其它矢量数据</el-tag>
       <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
       <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
       <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>
@@ -34,7 +34,7 @@
       <div ref="mapEl" class="pv-map"></div>
       <div class="pv-legend">
         <el-tag v-if="hasSel" size="small" class="lg sel">当前预览</el-tag>
-        <el-tag v-if="features.length" size="small" class="lg feat">其它矢量数据</el-tag>
+        <el-tag v-if="features.length > 1" size="small" class="lg feat">其它矢量数据</el-tag>
         <el-tag v-if="rect" size="small" class="lg rect">覆盖 / 空域范围</el-tag>
         <el-tag v-if="image" size="small" class="lg dem">高程渲染</el-tag>
         <el-tag v-if="hasAirspace" size="small" class="lg air">空域图层</el-tag>

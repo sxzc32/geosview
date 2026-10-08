@@ -27,12 +27,9 @@ function bboxToBounds(b) {
 }
 
 /** 矢量整页预览：#/preview/vector/:id
- * 目标要素橙色高亮，其余矢量数据一并上图作为周边上下文（需求 8） */
+ * 目标要素橙色高亮；地图上只显示这一个矢量数据，其它矢量数据不上图（需求 8） */
 async function openVector(id) {
-  const [resp, listResp] = await Promise.all([
-    featureApi.get(id),
-    featureApi.list({ limit: 2000, offset: 0 }).catch(() => null) // 列表服务不可用时仍可只看目标
-  ])
+  const resp = await featureApi.get(id)
   const f = resp && (resp.feature || resp)
   if (!f || !f.wkt) throw new Error('要素不存在或无 WKT')
   pvTitle.value = `预览 - ${f.name || '#' + f.id}`
@@ -56,12 +53,6 @@ async function openVector(id) {
       : null
   }
   const feats = []
-  // 其余要素先入列（下层淡显），目标要素最后入列保证最上层
-  ;(listResp && listResp.features ? listResp.features : []).forEach(row => {
-    if (!row || row.id === id || !row.wkt) return
-    const ft = toFeat(row)
-    if (ft) feats.push(ft)
-  })
   const target = toFeat(f)
   if (target) {
     target.properties.__sel = true
