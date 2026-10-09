@@ -32,6 +32,77 @@ import { configApi } from '../../api'
 if (L.Draw && L.Draw.Polyline) L.Draw.Polyline.prototype._updateFinishHandler = function () {}
 if (L.Draw && L.Draw.Polygon) L.Draw.Polygon.prototype._updateFinishHandler = function () {}
 
+// ---- 手绘只能 3 点根治（2026-10-09 第三次复发）----
+// 根因 1：leaflet-draw 每次 _onMouseDown 置 _disableMarkers=true，依赖
+// _enableNewMarkers 的 50ms setTimeout 复位；在节流的 WebView 里回调不执行，
+// 状态永久卡死，后续点击全部被 _onMouseDown 的 !_disableMarkers 守卫吞掉。
+// 置空这对方法（仅用于防触屏双击重入，桌面鼠标绘制无副作用）。
+if (L.Draw && L.Draw.Polyline) {
+  L.Draw.Polyline.prototype._disableNewMarkers = function () {}
+  L.Draw.Polyline.prototype._enableNewMarkers = function () {}
+}
+if (L.Draw && L.Draw.Polygon) {
+  L.Draw.Polygon.prototype._disableNewMarkers = function () {}
+  L.Draw.Polygon.prototype._enableNewMarkers = function () {}
+}
+// 根因 2：顶点 marker 默认可交互，点击落入已有顶点 8x8 热区时被 marker
+// 吞掉（内置闭合手势已摘除，其 click 监听已无用），导致该点加不上。
+// 覆写 _createMarker 置 interactive:false，让点击始终落到 _mouseMarker 上。
+function _patchCreateMarker(proto) {
+  proto._createMarker = function (latlng) {
+    var marker = new L.Marker(latlng, {
+      icon: this.options.icon,
+      zIndexOffset: this.options.zIndexOffset * 2,
+      interactive: false
+    })
+    this._markerGroup.addLayer(marker)
+    return marker
+  }
+}
+if (L.Draw && L.Draw.Polyline) _patchCreateMarker(L.Draw.Polyline.prototype)
+if (L.Draw && L.Draw.Polygon) _patchCreateMarker(L.Draw.Polygon.prototype)
+
+// 根因 3（真正元凶）：leaflet-draw 1.0.4 L.GeometryUtil.readableArea 中
+// `type = typeof isMetric` 使用了未声明变量 type，打包为 ES Module（严格模式）
+// 后，showArea 开启且顶点达 3 个触发首次面积计算时抛 ReferenceError，
+// 异常沿 _vertexChanged → _onMouseUp 传播，令 _clickHandled 无法复位，
+// 后续点击全被 _onMouseDown 守卫吞掉——表现为手绘只能画 3 个点。
+// 用声明了 type 的正确实现覆写（defaultPrecision 为库内私有变量，需本地重建）。
+if (L.GeometryUtil && L.GeometryUtil.formattedNumber) {
+  var _fmt = L.GeometryUtil.formattedNumber
+  var _areaPrec = { km: 2, ha: 2, m: 0, mi: 2, ac: 2, yd: 0, ft: 0, nm: 2 }
+  L.GeometryUtil.readableArea = function (area, isMetric, precision) {
+    var type, areaStr, units
+    var prec = L.Util.extend({}, _areaPrec, precision)
+    if (isMetric) {
+      units = ['ha', 'm']
+      type = typeof isMetric
+      if (type === 'string') {
+        units = [isMetric]
+      } else if (type !== 'boolean') {
+        units = isMetric
+      }
+      if (area >= 1000000 && units.indexOf('km') !== -1) {
+        areaStr = _fmt(area * 0.000001, prec['km']) + ' km²'
+      } else if (area >= 10000 && units.indexOf('ha') !== -1) {
+        areaStr = _fmt(area * 0.0001, prec['ha']) + ' ha'
+      } else {
+        areaStr = _fmt(area, prec['m']) + ' m²'
+      }
+    } else {
+      area /= 0.836127 // 平方码换算
+      if (area >= 3097600) {
+        areaStr = _fmt(area / 3097600, prec['mi']) + ' mi²'
+      } else if (area >= 4840) {
+        areaStr = _fmt(area / 4840, prec['ac']) + ' acres'
+      } else {
+        areaStr = _fmt(area, prec['yd']) + ' yd²'
+      }
+    }
+    return areaStr
+  }
+}
+
 const props = defineProps({
   /** GeoJSON Feature 数组（列表数据可视化） */
   features: { type: Array, default: () => [] },
