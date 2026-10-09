@@ -116,7 +116,7 @@
 <script setup>
 import { reactive, ref, computed, inject, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { geosApi, demApi } from '../api'
+import { demApi } from '../api'
 
 const switchTab = inject('switchTab', null)
 
@@ -186,7 +186,7 @@ async function submitCov() {
   try {
     const data = { ...cov }
     if (!data.dem_path) delete data.dem_path
-    const res = await geosApi.coverage(data)
+    const res = await demApi.coverage(data)
     ElMessage.success(`已提交任务 ${res.task_id}`)
     if (switchTab) switchTab('tasks')
   } catch (e) {

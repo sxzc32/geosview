@@ -191,6 +191,32 @@ async def dem_merge(body: dict):
     return JSONResponse(resp.json(), status_code=resp.status_code)
 
 
+@router.post("/coverage")
+async def dem_coverage(body: dict):
+    """提交覆盖计算任务（需求 24）：DEM 仅传文件名，组装绝对路径后转发上游。
+
+    上游 geos_svr 以自身工作目录解析相对 dem_path 会报"DEM 加载失败"，
+    故与 dem_merge 一致由本地组装绝对路径。
+    """
+    payload = dict(body)
+    dem = str(payload.get("dem_path") or "").strip()
+    if dem:
+        dem = _safe_name(dem)
+        dem_abs = os.path.join(CFG["dem_dir"], dem)
+        if not os.path.isfile(dem_abs):
+            raise HTTPException(status_code=404, detail="DEM 不存在")
+        payload["dem_path"] = dem_abs
+    try:
+        resp = await _client.post(f"{CFG['geosvr_url']}/api/geos/coverage",
+                                  json=payload)
+    except httpx.HTTPError as exc:
+        logger.warning("上游不可达 coverage: %s", exc)
+        return JSONResponse(
+            {"ok": 0, "error": f"上游 geos_svr 不可达（{CFG['geosvr_url']}）"},
+            status_code=502)
+    return JSONResponse(resp.json(), status_code=resp.status_code)
+
+
 @router.get("/coverage-geojson")
 def coverage_geojson(task_id: str):
     """读取上游覆盖任务的 coverage.shp 转 GeoJSON（可视化用）。"""

@@ -15,7 +15,6 @@ export const geosApi = {
   ping: () => api.get('/geos/ping'),
   tasks: () => api.get('/geos/tasks'),
   task: id => api.get(`/geos/task/${id}`),
-  coverage: data => api.post('/geos/coverage', data),
   integrate: data => api.post('/geos/integrate', data),
   geometry: data => api.post('/geos/geometry', data)
 }
@@ -67,7 +66,8 @@ export const demApi = {
     `/api/dem/render?name=${encodeURIComponent(name)}&mode=${mode}`,
   rename: (oldName, newName) =>
     api.post('/dem/rename', { old: oldName, new: newName }),
-  coverageGeojson: taskId =>
+  coverage: data => api.post('/dem/coverage', data),
+    coverageGeojson: taskId =>
     api.get('/dem/coverage-geojson', { params: { task_id: taskId } }),
   // 任务产物预览（需求 19）：渲染上游任务输出目录中的 TIF，与 DEM 渲染同管线
   taskRenderMeta: (taskId, name) =>
