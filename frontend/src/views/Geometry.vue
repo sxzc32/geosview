@@ -6,6 +6,12 @@
         <div style="width: 100%">
           <el-table :data="featRows" v-loading="featLoading" size="small" style="width: 100%"
                     highlight-current-row @row-click="chooseFeat">
+            <!-- 需求 64：行首单选空心圆，风格同「覆盖计算」DEM 选中 -->
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="featSel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
             <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
             <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
               <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
@@ -15,17 +21,16 @@
                 <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="130">
+            <el-table-column label="操作" width="76">
               <template #default="{ row }">
                 <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
-                <el-button text type="primary" size="small" @click.stop="chooseFeat(row)">选用</el-button>
               </template>
             </el-table-column>
           </el-table>
           <el-pagination small background layout="prev, pager, next, total" :total="featTotal"
                          :page-size="featPageSize" :current-page="featPage"
                          style="margin-top: 6px; justify-content: flex-end" @current-change="onFeatPage" />
-          <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入「WKT 几何 A」输入框</div>
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「WKT 几何 A」输入框</div>
         </div>
       </el-form-item>
       <el-form-item label="操作">
@@ -94,7 +99,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
@@ -105,6 +110,7 @@ const featTotal = ref(0)
 const featPage = ref(1)
 const featPageSize = 5
 const featLoading = ref(false)
+const featSel = ref('')  // 需求 64：行首单选圈选中项（feature id）
 
 async function loadFeats() {
   featLoading.value = true
@@ -120,11 +126,20 @@ function onFeatPage(p) {
   loadFeats()
 }
 
-/** 点行或「选用」→ 将该矢量 WKT 填入 WKT 几何 A 输入框 */
-function chooseFeat(row) {
+/** 需求 64：选中即回填——行点击与行首单选圈（radio v-model）双路径统一走 featSel，
+ *  watch 收敛回填 WKT 几何 A，避免单一事件路径失效导致选中与回填脱节 */
+watch(featSel, id => {
+  if (id === '') return
+  const row = featRows.value.find(r => r.id === id)
   if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
   wkt1.value = row.wkt
-  ElMessage.success(`已将「${row.name || '#' + row.id}」填入 WKT 几何 A`)
+  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入 WKT 几何 A`)
+})
+
+/** 点行 → 选定该矢量（回填由 featSel 的 watch 统一处理） */
+function chooseFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  featSel.value = row.id
 }
 /* ---- 需求 63：矢量数据行内预览弹窗（带底图，仅显示当前对象几何） ---- */
 const pvDlg = reactive({ visible: false, title: '', wkt: '' })
