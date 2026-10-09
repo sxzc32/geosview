@@ -73,21 +73,10 @@
       </el-col>
     </el-row>
 
-    <!-- 需求 11：点击行内「预览」后，才在下方展示空间对象与地图叠加 -->
-    <template v-if="showMap">
-      <el-divider content-position="left">地图预览（蓝 = 空间对象，红 = 查询几何）</el-divider>
-      <MapPreview
-        :wkt-a="selected ? selected.wkt : ''"
-        :wkt-b="queryOpen && queryForm.wkt ? queryForm.wkt : ''"
-        :height="420"
-        :tab-name="'features'"
-        legend-a="选中对象"
-        legend-b="查询几何"
-      />
-      <div class="hint" style="margin-top: 6px">
-        点击表格行可切换对象{{ queryOpen && queryForm.wkt ? '；红色为查询几何，可目视核对空间关系' : '' }}
-      </div>
-    </template>
+    <!-- 需求 48：行内「预览」改为弹窗（原表格下方预览区在长列表时不易察觉，形同无反应） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" />
+    </el-dialog>
 
     <!-- 新建 / 编辑对话框 -->
     <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建空间对象' : '编辑空间对象'" width="640px" destroy-on-close>
@@ -131,11 +120,16 @@ const page = ref(1)
 const pageSize = 50
 const selected = ref(null)
 
-/** 需求 11：行内「预览」→ 下方显示该对象与地图叠加 */
-const showMap = ref(false)
+/** 需求 48：行内「预览」→ 弹窗预览当前对象几何（带底图） */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
 function onRowPreview(row) {
-  selected.value = row
-  showMap.value = true
+  if (!row || !row.wkt) {
+    ElMessage.warning('该对象无 WKT 几何，无法预览')
+    return
+  }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
 }
 const filter = reactive({ fclass: '', q: '' })
 
