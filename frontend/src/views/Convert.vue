@@ -23,7 +23,8 @@
         <el-button @click="input = SAMPLES.geojson">示例：GeoJSON</el-button>
         <el-button @click="input = SAMPLES.wkb">示例：WKB Hex</el-button>
         <el-button @click="clearAll">清空</el-button>
-        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
+        <!-- 需求 43：预览按钮带开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
