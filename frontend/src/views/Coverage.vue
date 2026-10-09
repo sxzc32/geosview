@@ -35,46 +35,46 @@
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="经度 lon" required>
-            <el-input-number v-model="cov.lon" :precision="6" :step="0.01" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.lon" :precision="6" :step="0.01" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="纬度 lat" required>
-            <el-input-number v-model="cov.lat" :precision="6" :step="0.01" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.lat" :precision="6" :step="0.01" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="高度 (m)">
-            <el-input-number v-model="cov.altitude" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.altitude" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="频率 (MHz)">
-            <el-input-number v-model="cov.frequency" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.frequency" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="发射功率 (dBm)">
-            <el-input-number v-model="cov.power" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.power" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="天线增益 (dBi)">
-            <el-input-number v-model="cov.antenna_gain" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.antenna_gain" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="俯仰角 (°)">
-            <el-input-number v-model="cov.elevation_angle" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.elevation_angle" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="最小仰角 (°)">
-            <el-input-number v-model="cov.min_elevation" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.min_elevation" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
@@ -88,13 +88,13 @@
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="最大距离 (m)">
-            <el-input-number v-model="cov.max_distance" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.max_distance" style="width: 100%" />
             <div class="hint">0 = 由服务端按参数自动限定</div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="计算步长 (m)">
-            <el-input-number v-model="cov.step_distance" :controls="false" style="width: 100%" />
+            <el-input-number v-model="cov.step_distance" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>
