@@ -61,7 +61,8 @@ export const demApi = {
   remove: name => api.delete(`/dem/${encodeURIComponent(name)}`),
   preview: name => api.get('/dem/preview', { params: { name } }),
   // 渲染元信息（高程范围/出图尺寸）；PNG 本体用 <img>/imageOverlay 直连 URL
-  renderMeta: name => api.get('/dem/render', { params: { name, meta: 1 } }),
+  // 超大 TIF 首次解码可能数十秒，meta 放宽到 120s（需求 25）
+  renderMeta: name => api.get('/dem/render', { params: { name, meta: 1 }, timeout: 120000 }),
   renderUrl: (name, mode = 'color') =>
     `/api/dem/render?name=${encodeURIComponent(name)}&mode=${mode}`,
   rename: (oldName, newName) =>

@@ -508,8 +508,13 @@ def _read_tiff_grid_pil(path: str):
         # 避免 np.asarray 展开全图造成数 GB 内存峰值（只需一份解码缓冲）
         scale = max(w, h) / 1024
         if scale > 1:
-            im = im.resize((max(1, round(w / scale)), max(1, round(h / scale))),
-                           Image.BOX)
+            out = (max(1, round(w / scale)), max(1, round(h / scale)))
+            try:
+                im = im.resize(out, Image.BOX)
+            except Exception:  # 个别模式（I;16/P 等）不支持 BOX，转 8/32 位再缩
+                im = im.convert("I" if im.mode not in
+                                ("P", "PA", "RGB", "RGBA", "LA",
+                                 "CMYK", "YCbCr") else "L").resize(out, Image.BOX)
         if im.mode in ("P", "PA", "RGB", "RGBA", "LA", "CMYK", "YCbCr"):
             im = im.convert("L")
         arr = np.asarray(im)
