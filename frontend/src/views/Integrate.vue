@@ -99,7 +99,7 @@
 
   <!-- 需求 21：矢量文件行内预览弹窗（MapPreview 带底图） -->
   <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
-    <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" />
+    <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" :default-zoom="9" />
   </el-dialog>
 
   <!-- 需求 22：TIFF 文件行内预览弹窗（仅出图，不带底图，与融合预览同款） -->

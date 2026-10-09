@@ -31,7 +31,9 @@ const props = defineProps({
   legendB: { type: String, default: '几何 B' },
   legendR: { type: String, default: '结果' },
   /** 所属页签名（隐藏时容器为 0，切回后需 invalidateSize） */
-  tabName: { type: String, default: '' }
+  tabName: { type: String, default: '' },
+  /** 需求 31：默认底图缩放级别（>0 时以几何中心定位并固定该级别，不自动 fitBounds） */
+  defaultZoom: { type: Number, default: 0 }
 })
 
 const mapEl = ref(null)
@@ -97,6 +99,11 @@ function fitAll() {
   if (!boxes.length) return
   const lat = [Math.min(...boxes.map(b => b[0])), Math.max(...boxes.map(b => b[2]))]
   const lng = [Math.min(...boxes.map(b => b[1])), Math.max(...boxes.map(b => b[3]))]
+  // 需求 31：指定 defaultZoom 时以几何中心定位并固定缩放级别（如数据融合矢量预览默认 9 级）
+  if (props.defaultZoom > 0) {
+    map.setView([(lat[0] + lat[1]) / 2, (lng[0] + lng[1]) / 2], props.defaultZoom)
+    return
+  }
   map.fitBounds([[lat[0], lng[0]], [lat[1], lng[1]]], { padding: [24, 24] })
 }
 
