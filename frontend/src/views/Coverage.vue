@@ -142,7 +142,7 @@ function openDemPreview(row) {
 const cov = reactive({
   lon: 116.3, lat: 39.9, altitude: 100, frequency: 3500, power: 40,
   antenna_gain: 0, elevation_angle: 5, min_elevation: 1, model: 0,
-  max_distance: 0, step_distance: 100, dem_path: ''
+  max_distance: 1000, step_distance: 100, dem_path: ''
 })
 const dems = ref([])
 const loading = ref(false)
