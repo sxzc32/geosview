@@ -113,9 +113,10 @@
 
 <script setup>
 import { reactive, ref, computed, inject, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { featureApi, demApi, integrateApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
+import { parseWKT, bboxOf } from '../wkt'
 
 const switchTab = inject('switchTab', null)
 
@@ -245,6 +246,24 @@ async function togglePreview() {
   }
 }
 
+// 需求 38：TIFF 地理范围缓存（name → bbox=[xmin,ymin,xmax,ymax]，经纬度）；null 表示不可得
+const tiffBboxCache = {}
+async function getTiffBbox(name) {
+  if (tiffBboxCache[name] !== undefined) return tiffBboxCache[name]
+  let bbox = null
+  try {
+    const meta = await demApi.preview(name)
+    if (meta && Array.isArray(meta.bbox) && meta.bbox.length === 4) bbox = meta.bbox.map(Number)
+  } catch { /* 取不到范围时不校验 */ }
+  // 仅当范围呈经纬度量级才用于校验，避免投影坐标（米）误判
+  if (bbox && !(bbox[0] >= -180 && bbox[0] <= 180 && bbox[1] >= -90 && bbox[1] <= 90 &&
+                bbox[2] >= -180 && bbox[2] <= 180 && bbox[3] >= -90 && bbox[3] <= 90)) {
+    bbox = null
+  }
+  tiffBboxCache[name] = bbox
+  return bbox
+}
+
 async function submitItg() {
   if (!vecSel.value) {
     ElMessage.warning('请选择一条矢量数据')
@@ -253,6 +272,23 @@ async function submitItg() {
   if (!tiffSel.value) {
     ElMessage.warning('请选择一条 TIFF 文件')
     return
+  }
+  // 需求 38：矢量几何须与所选 TIFF 空间相交（范围级判定），否则弹窗提示并退出融合
+  const vb = vecSel.value.wkt ? bboxOf(parseWKT(vecSel.value.wkt)) : null // [ymin,xmin,ymax,xmax]
+  const tb = await getTiffBbox(tiffSel.value.name)                         // [xmin,ymin,xmax,ymax]
+  if (vb && tb) {
+    const [vymin, vxmin, vymax, vxmax] = vb
+    const [txmin, tymin, txmax, tymax] = tb
+    if (vxmax < txmin || vxmin > txmax || vymax < tymin || vymin > tymax) {
+      ElMessageBox.alert(
+        '所选矢量数据「' + (vecSel.value.name || '#' + vecSel.value.id) + '」与 TIFF 文件「' + tiffSel.value.name + '」在空间上不相交，无法融合。' +
+        '\n矢量范围：经度 ' + vxmin + ' ~ ' + vxmax + '，纬度 ' + vymin + ' ~ ' + vymax +
+        '\nTIFF 范围：经度 ' + txmin + ' ~ ' + txmax + '，纬度 ' + tymin + ' ~ ' + tymax,
+        '矢量与 TIFF 不相交',
+        { type: 'warning', confirmButtonText: '知道了' }
+      ).catch(() => {})
+      return
+    }
   }
   loading.value = true
   try {
