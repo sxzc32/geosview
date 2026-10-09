@@ -51,10 +51,11 @@
             <el-checkbox v-model="hullHoles" style="margin-left: 16px">允许内环孔洞</el-checkbox>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="busy === 'convex_hull'" @click="runShape('convex_hull', {})">凸包</el-button>
-            <el-button :loading="busy === 'concave_hull'" @click="runShape('concave_hull', { ratio: hullRatio, allow_holes: hullHoles ? 1 : 0 })">凹包</el-button>
-            <el-button :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
-            <el-button :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
+            <!-- 需求 55：哪个操作被选中执行哪个点亮（shapeOp 记录最近一次执行的操作） -->
+            <el-button :type="shapeOp === 'convex_hull' ? 'primary' : ''" :loading="busy === 'convex_hull'" @click="runShape('convex_hull', {})">凸包</el-button>
+            <el-button :type="shapeOp === 'concave_hull' ? 'primary' : ''" :loading="busy === 'concave_hull'" @click="runShape('concave_hull', { ratio: hullRatio, allow_holes: hullHoles ? 1 : 0 })">凹包</el-button>
+            <el-button :type="shapeOp === 'envelope' ? 'primary' : ''" :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
+            <el-button :type="shapeOp === 'centroid' ? 'primary' : ''" :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
             <el-button @click="shapeWkt = SAMPLES.shape">示例：L 形面</el-button>
             <!-- 需求 42：预览按钮带开关功能，点击展开/收起地图预览 -->
             <el-button class="btn-3d" @click="openPreviewMap('shape')">{{ showShapeMap ? '收起预览' : '预览' }}</el-button>
@@ -88,8 +89,8 @@
             <el-checkbox v-model="meshEdges">只输出边框（线框）</el-checkbox>
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="busy === 'delaunay'" @click="runMesh('delaunay')">德劳内三角网</el-button>
-            <el-button type="success" :loading="busy === 'voronoi'" @click="runMesh('voronoi')">泰森多边形</el-button>
+            <el-button :type="meshOp === 'delaunay' ? 'primary' : ''" :loading="busy === 'delaunay'" @click="runMesh('delaunay')">德劳内三角网</el-button>
+            <el-button :type="meshOp === 'voronoi' ? 'primary' : ''" :loading="busy === 'voronoi'" @click="runMesh('voronoi')">泰森多边形</el-button>
             <el-button @click="meshWkt = SAMPLES.mesh">示例：5 点</el-button>
             <el-button class="btn-3d" @click="openPreviewMap('mesh')">{{ showMeshMap ? '收起预览' : '预览' }}</el-button>
           </el-form-item>
@@ -400,10 +401,10 @@ const FEAT = reactive({
 async function runShape(op, params) {
   if (!shapeWkt.value.trim()) return ElMessage.warning('请先输入几何（或点示例）')
   busy.value = op
+  shapeOp.value = op // 需求 55：点击即点亮所选操作按钮
   try {
     const res = await geosApi.geometry({ op, wkt: shapeWkt.value.trim(), ...params })
     shapeRes.value = res.result
-    shapeOp.value = op
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -426,10 +427,10 @@ async function runMesh(op) {
     return ElMessage.warning(e.message)
   }
   busy.value = op
+  meshOp.value = op // 需求 55：点击即点亮所选操作按钮
   try {
     const res = await geosApi.geometry({ op, wkt, only_edges: meshEdges.value ? 1 : 0 })
     meshRes.value = res.result
-    meshOp.value = op
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
