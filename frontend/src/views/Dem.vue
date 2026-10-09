@@ -18,9 +18,10 @@
           <el-table-column label="大小" width="120">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="180" class-name="op-col">
+          <el-table-column label="操作" width="226" class-name="op-col">
             <template #default="{ row }">
               <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
+              <el-button text type="warning" size="small" @click="doDownload(row.name)">下载</el-button>
               <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
               <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
                 <template #reference>
@@ -85,6 +86,16 @@ async function doUpload({ file }) {
 /** 单条预览：新窗口打开整页预览（纯出图 + 元信息，不带地图） */
 function openPreview(row) {
   window.open(location.origin + location.pathname + '#/preview/dem?name=' + encodeURIComponent(row.name), '_blank')
+}
+
+/** 需求 27：下载 DEM 原始文件（后端流式下载端点，Content-Disposition 触发保存） */
+function doDownload(name) {
+  const a = document.createElement('a')
+  a.href = '/api/dem/download?name=' + encodeURIComponent(name)
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
 }
 
 async function doDelete(name) {

@@ -15,7 +15,7 @@ import httpx
 import shapefile
 import uuid
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .config import load_server_config
 
@@ -121,6 +121,16 @@ def dem_upload_finish(body: dict):
     except OSError as exc:
         raise HTTPException(status_code=500, detail=f"保存失败：{exc}")
     return {"ok": 1, "name": name, "size": size}
+
+
+@router.get("/download")
+def dem_download(name: str):
+    """下载 DEM 原始文件（需求 27）：FileResponse 流式传输，浏览器端触发保存。"""
+    name = _safe_name(name)
+    path = os.path.join(CFG["dem_dir"], name)
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="DEM 不存在")
+    return FileResponse(path, filename=name)
 
 
 @router.post("/rename")
