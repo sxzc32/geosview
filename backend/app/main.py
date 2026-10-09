@@ -19,6 +19,7 @@ from .judge import router as judge_router
 from .analysis import router as analysis_router
 from .airspace import router as airspace_router
 from .integrate import router as integrate_router
+from .geometry_metric import try_metric_local
 
 cfg = load_server_config()
 
@@ -62,6 +63,24 @@ app.include_router(analysis_router)
 app.include_router(airspace_router)
 # 数据融合（矢量库要素落盘 + TIFF → 上游整合任务；先于通配代理注册）
 app.include_router(integrate_router)
+
+
+@app.post("/api/geos/geometry")
+async def geos_geometry_local(request: Request):
+    """需求 61：量值类算子（面积/长度/距离等）经纬度输入时本地测地计算。
+
+    上游为平面算法，经纬度输入得到的面积是"平方度"、长度是"度"，
+    结果失真；此处用 pyproj（WGS84 椭球）重算出真实的米/平方米。
+    非量值算子或投影坐标输入返回 None，原样转发上游。
+    """
+    try:
+        local = try_metric_local(await request.json())
+    except Exception as exc:
+        logger.warning("geometry 本地测地计算异常，转发上游: %s", exc)
+        local = None
+    if local is not None:
+        return JSONResponse(local)
+    return await geos_proxy("geometry", request)
 
 
 @app.api_route("/api/geos/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
