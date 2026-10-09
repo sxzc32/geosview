@@ -65,6 +65,12 @@
         </el-form-item>
         <el-form-item v-if="dlg.inputMode !== 'draw'" label="WKT 几何">
           <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / LINESTRING (…) / POLYGON ((…))，支持 Z 坐标" />
+          <div class="csv-import">
+            <el-upload :show-file-list="false" accept=".csv" :http-request="importCsv">
+              <el-button size="small">导入 CSV</el-button>
+            </el-upload>
+            <span class="hint">支持列表「导出」的 .csv（fclass,wkt 两列），导入后自动回填分类与 WKT</span>
+          </div>
         </el-form-item>
         <el-form-item v-if="dlg.inputMode === 'draw'" label="手绘几何">
           <MapSketch :features="dlgSketchFeats" :keep-drawn="true" :height="300" tab-name="vector-dlg"
@@ -225,6 +231,58 @@ function exportCsv(row) {
   URL.revokeObjectURL(a.href)
 }
 
+/** 需求 34：解析单行 CSV（双引号字段，支持 "" 转义） */
+function parseCsvLine(line) {
+  const out = []
+  let cur = '', inQ = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (inQ) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++ }
+        else inQ = false
+      } else cur += ch
+    } else if (ch === '"') inQ = true
+    else if (ch === ',') { out.push(cur); cur = '' }
+    else cur += ch
+  }
+  out.push(cur)
+  return out
+}
+
+/** 需求 34：导入「导出」的 CSV 文件回填分类与 WKT（名称仍需手动填写） */
+function importCsv({ file }) {
+  const reader = new FileReader()
+  reader.onload = () => {
+    let text = String(reader.result || '')
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1)
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    // 兼容带表头（fclass,wkt）与旧版四列（id,name,fclass,wkt）格式
+    if (lines.length && /^(id|name|fclass)\s*,/i.test(lines[0])) lines.shift()
+    if (!lines.length) {
+      ElMessage.warning('CSV 中没有数据行')
+      return
+    }
+    const cols = parseCsvLine(lines[0])
+    let fclass = '', wkt = ''
+    if (cols.length >= 4) { fclass = cols[2]; wkt = cols[3] }      // 旧版：id,name,fclass,wkt
+    else if (cols.length === 2) { fclass = cols[0]; wkt = cols[1] } // 现行：fclass,wkt
+    else {
+      ElMessage.warning('CSV 列数不符（应为 分类,WKT 两列）')
+      return
+    }
+    wkt = wkt.trim()
+    if (!/^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s/i.test(wkt)) {
+      ElMessage.warning('CSV 中未识别到有效 WKT 几何')
+      return
+    }
+    dlg.form.fclass = fclass.trim()
+    dlg.form.wkt = wkt
+    ElMessage.success('已从 CSV 导入分类与几何，请填写名称后保存')
+  }
+  reader.readAsText(file, 'utf-8')
+}
+
 function openEdit(row) {
   dlg.mode = 'edit'
   dlg.inputMode = 'manual'
@@ -364,4 +422,5 @@ onMounted(load)
 .inline-upload { display: inline-block; }
 .pager { margin-top: 10px; display: flex; justify-content: flex-end; }
 :deep(td.op-col .cell) { white-space: nowrap; }
+.csv-import { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 6px; }
 </style>
