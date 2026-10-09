@@ -23,7 +23,7 @@
         <el-button @click="input = SAMPLES.geojson">示例：GeoJSON</el-button>
         <el-button @click="input = SAMPLES.wkb">示例：WKB Hex</el-button>
         <el-button @click="clearAll">清空</el-button>
-        <el-button @click="showMap = true">预览</el-button>
+        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 

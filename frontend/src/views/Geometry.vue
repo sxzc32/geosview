@@ -51,7 +51,7 @@
         <el-button @click="fillSample('point')">示例：点</el-button>
         <el-button @click="fillSample('multipoint')">示例：点集</el-button>
         <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
-        <el-button @click="showMap = true">预览</el-button>
+        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 

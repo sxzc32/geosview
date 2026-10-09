@@ -28,7 +28,7 @@
             <el-button :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
             <el-button :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
             <el-button @click="shapeWkt = SAMPLES.shape">示例：L 形面</el-button>
-            <el-button @click="openPreviewMap('shape')">预览</el-button>
+            <el-button class="btn-3d" @click="openPreviewMap('shape')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="shapeRes">
@@ -62,7 +62,7 @@
             <el-button type="primary" :loading="busy === 'delaunay'" @click="runMesh('delaunay')">德劳内三角网</el-button>
             <el-button type="success" :loading="busy === 'voronoi'" @click="runMesh('voronoi')">泰森多边形</el-button>
             <el-button @click="meshWkt = SAMPLES.mesh">示例：5 点</el-button>
-            <el-button @click="openPreviewMap('mesh')">预览</el-button>
+            <el-button class="btn-3d" @click="openPreviewMap('mesh')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="meshRes">
@@ -95,7 +95,7 @@
           <el-form-item>
             <el-button type="primary" :loading="busy === 'terrain'" @click="runTerrain">生成 TIN 并插值</el-button>
             <el-button @click="fillTerrainSample">示例：5 高程点 + 2 查询点</el-button>
-            <el-button @click="openPreviewMap('terrain')">预览</el-button>
+            <el-button class="btn-3d" @click="openPreviewMap('terrain')">预览</el-button>
           </el-form-item>
         </el-form>
         <template v-if="terrainRes">
@@ -153,7 +153,7 @@
             <el-button type="primary" :loading="busy === 'service'" @click="runServiceArea">生成服务范围（泰森）</el-button>
             <el-button type="success" :loading="busy === 'assign'" @click="runAssign">就近分配</el-button>
             <el-button @click="sitesWkt = SAMPLES.sites; targetsWkt = SAMPLES.targets">示例：3 站点 + 4 目标</el-button>
-            <el-button @click="openPreviewMap('site')">预览</el-button>
+            <el-button class="btn-3d" @click="openPreviewMap('site')">预览</el-button>
           </el-form-item>
         </el-form>
 

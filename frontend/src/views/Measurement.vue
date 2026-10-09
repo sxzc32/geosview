@@ -32,7 +32,7 @@
         <el-button @click="fillSample('tracks')">示例：双轨迹差异</el-button>
         <el-button @click="fillSample('pts3d')">示例：3D 点对</el-button>
         <el-button @click="fillSample('area')">示例：面周长 / 面积</el-button>
-        <el-button @click="showMap = true">预览</el-button>
+        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
       </el-form-item>
     </el-form>
 

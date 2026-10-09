@@ -190,23 +190,5 @@ onMounted(loadFeats)
 
 <style scoped>
 .rel-tags { display: flex; flex-wrap: wrap; gap: 8px; }
-
-/* 需求 29：预览立体按钮（渐变面 + 底部厚投影，按下时下陷） */
-.btn-3d {
-  color: #fff;
-  background: linear-gradient(180deg, #36a3f7 0%, #1f8ce0 100%);
-  border: none;
-  border-radius: 6px;
-  box-shadow: 0 4px 0 #16588f, 0 6px 10px rgba(22, 88, 143, 0.35);
-  transition: transform 0.08s ease, box-shadow 0.08s ease;
-}
-.btn-3d:hover,
-.btn-3d:focus {
-  color: #fff;
-  background: linear-gradient(180deg, #4db0f9 0%, #2b96ea 100%);
-}
-.btn-3d:active {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #16588f, 0 2px 4px rgba(22, 88, 143, 0.35);
-}
+/* 需求 29：预览立体按钮样式已提升为全局 .btn-3d（需求 30 扩展至所有页面级预览按钮） */
 </style>

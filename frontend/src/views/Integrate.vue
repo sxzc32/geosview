@@ -70,7 +70,7 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitItg">提交数据融合</el-button>
-        <el-button :disabled="!canPreview" @click="togglePreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
+        <el-button class="btn-3d" :disabled="!canPreview" @click="togglePreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
       <el-form-item v-if="showPreview && canPreview" label="融合预览">
         <div class="preview-wrap">

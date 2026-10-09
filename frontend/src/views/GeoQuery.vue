@@ -44,7 +44,7 @@
         <el-input v-model="fclass" clearable style="width: 200px" placeholder="可选，如 fence / station" />
         <el-button type="primary" :loading="loading" style="margin-left: 12px" @click="run">执行查询</el-button>
         <el-button @click="clearResults">清空结果</el-button>
-          <el-button @click="showPreview = true">预览</el-button>
+          <el-button class="btn-3d" @click="showPreview = true">预览</el-button>
       </el-form-item>
     </el-form>
 

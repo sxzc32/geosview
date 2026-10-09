@@ -108,4 +108,32 @@ body { margin: 0; background: #f5f7fa; font-family: 'Helvetica Neue', Arial, 'Pi
 .mono { font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace; font-size: 12px; word-break: break-all; }
 .hint { color: #909399; font-size: 12px; }
 .pre { margin: 0; padding: 10px; background: #f4f4f5; border-radius: 4px; max-height: 260px; overflow: auto; }
+
+/* 需求 29/30：页面级「预览」立体按钮（渐变面 + 底部厚投影，按下下陷）；列表行内预览不使用 */
+.btn-3d {
+  color: #fff;
+  background: linear-gradient(180deg, #36a3f7 0%, #1f8ce0 100%);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 4px 0 #16588f, 0 6px 10px rgba(22, 88, 143, 0.35);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}
+.btn-3d:hover,
+.btn-3d:focus {
+  color: #fff;
+  background: linear-gradient(180deg, #4db0f9 0%, #2b96ea 100%);
+}
+.btn-3d:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #16588f, 0 2px 4px rgba(22, 88, 143, 0.35);
+}
+.btn-3d.is-disabled,
+.btn-3d.is-disabled:hover,
+.btn-3d.is-disabled:focus {
+  color: #fff;
+  background: #a0cfff;
+  box-shadow: 0 4px 0 #8bb1d8;
+  cursor: not-allowed;
+}
+.btn-3d.is-disabled:active { transform: none; }
 </style>
