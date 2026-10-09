@@ -115,7 +115,7 @@
 
 <script setup>
 import { reactive, ref, computed, inject, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { demApi } from '../api'
 
 const switchTab = inject('switchTab', null)
@@ -177,10 +177,41 @@ async function loadDems() {
   }
 }
 
+// 需求 37：DEM 地理范围缓存（name → bbox=[xmin,ymin,xmax,ymax]，经纬度）；null 表示不可得
+const demBboxCache = {}
+async function getDemBbox(name) {
+  if (demBboxCache[name] !== undefined) return demBboxCache[name]
+  let bbox = null
+  try {
+    const meta = await demApi.preview(name)
+    if (meta && Array.isArray(meta.bbox) && meta.bbox.length === 4) bbox = meta.bbox.map(Number)
+  } catch { /* 取不到范围时不校验 */ }
+  // 仅当范围呈经纬度量级才用于校验，避免投影坐标（米）误拦
+  if (bbox && !(bbox[0] >= -180 && bbox[0] <= 180 && bbox[1] >= -90 && bbox[1] <= 90 &&
+                bbox[2] >= -180 && bbox[2] <= 180 && bbox[3] >= -90 && bbox[3] <= 90)) {
+    bbox = null
+  }
+  demBboxCache[name] = bbox
+  return bbox
+}
+
 async function submitCov() {
   if (cov.lon == null || cov.lat == null) {
     ElMessage.warning('请填写发射点经纬度')
     return
+  }
+  // 需求 37：选中 DEM 时校验经纬度必须在 DEM 地理范围内，越界弹窗提示并退出计算
+  if (cov.dem_path) {
+    const bbox = await getDemBbox(cov.dem_path)
+    if (bbox && (cov.lon < bbox[0] || cov.lon > bbox[2] || cov.lat < bbox[1] || cov.lat > bbox[3])) {
+      ElMessageBox.alert(
+        `发射点（经度 ${cov.lon}，纬度 ${cov.lat}）不在所选 DEM「${cov.dem_path}」的地理范围内` +
+        `（经度 ${bbox[0]} ~ ${bbox[2]}，纬度 ${bbox[1]} ~ ${bbox[3]}），已退出本次计算。`,
+        '经纬度超出 DEM 范围',
+        { type: 'warning', confirmButtonText: '知道了' }
+      ).catch(() => {})
+      return
+    }
   }
   loading.value = true
   try {
