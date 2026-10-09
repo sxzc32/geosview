@@ -22,6 +22,12 @@
             <el-table-column label="类型" width="110">
               <template #default="{ row }">{{ typeOf(row.wkt) }}</template>
             </el-table-column>
+            <!-- 需求 21：类型列后新增行内预览（带底图，只显示当前矢量） -->
+            <el-table-column label="操作" width="70" align="center">
+              <template #default="{ row }">
+                <el-button link type="success" size="small" @click.stop="openVecPreview(row)">预览</el-button>
+              </template>
+            </el-table-column>
             <template #empty>
               <el-empty description="暂无矢量数据，请先到矢量数据页新建/导入" :image-size="60" />
             </template>
@@ -84,12 +90,18 @@
       </el-form-item>
     </el-form>
   </el-card>
+
+  <!-- 需求 21：矢量文件行内预览弹窗（MapPreview 带底图） -->
+  <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+    <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" />
+  </el-dialog>
 </template>
 
 <script setup>
 import { reactive, ref, computed, inject, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi, demApi, integrateApi } from '../api'
+import MapPreview from './components/MapPreview.vue'
 
 const switchTab = inject('switchTab', null)
 
@@ -132,6 +144,18 @@ const tiffSelName = computed({
   get: () => (tiffSel.value ? tiffSel.value.name : ''),
   set: name => { tiffSel.value = tiffs.value.find(t => t.name === name) || null }
 })
+
+// 需求 21：矢量文件行内预览（带底图，仅显示当前矢量数据）
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function openVecPreview(row) {
+  if (!row || !row.wkt) {
+    ElMessage.warning('该数据无 WKT 几何，无法预览')
+    return
+  }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
 
 const typeOf = wkt => {
   const t = (String(wkt || '').match(/^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)/i) || [, '-'])[1]
