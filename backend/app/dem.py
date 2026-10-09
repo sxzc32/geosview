@@ -475,6 +475,15 @@ def _read_tiff_grid_pil(path: str):
         from PIL import Image
         Image.MAX_IMAGE_PIXELS = None
         im = Image.open(path)
+        w, h = im.size
+        if w <= 0 or h <= 0:
+            return None, None
+        # 出图上限 1024：大图（亿级像元）先用 PIL BOX 框缩放降采样，
+        # 避免 np.asarray 展开全图造成数 GB 内存峰值（只需一份解码缓冲）
+        scale = max(w, h) / 1024
+        if scale > 1:
+            im = im.resize((max(1, round(w / scale)), max(1, round(h / scale))),
+                           Image.BOX)
         if im.mode in ("P", "PA", "RGB", "RGBA", "LA", "CMYK", "YCbCr"):
             im = im.convert("L")
         arr = np.asarray(im)
@@ -483,15 +492,8 @@ def _read_tiff_grid_pil(path: str):
         if arr.ndim != 2:
             return None, None
         nrows, ncols = arr.shape
-        if nrows <= 0 or ncols <= 0 or nrows * ncols > 64_000_000:
+        if nrows <= 0 or ncols <= 0:
             return None, None
-        scale = max(nrows, ncols) / 1024
-        if scale > 1:
-            out_h = max(1, round(nrows / scale))
-            out_w = max(1, round(ncols / scale))
-            hs, ws = nrows // out_h, ncols // out_w
-            arr = arr[:hs * out_h, :ws * out_w].reshape(
-                out_h, hs, out_w, ws).mean(axis=(1, 3))
         vals = arr.tolist()
         if np.issubdtype(arr.dtype, np.floating):
             nodata = float("nan")

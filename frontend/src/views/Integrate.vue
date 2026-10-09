@@ -54,6 +54,12 @@
             <el-table-column label="大小" width="96">
               <template #default="{ row }">{{ fmtSize(row.size) }}</template>
             </el-table-column>
+            <!-- 需求 22：大小列后新增行内预览（仅 TIF 出图，不带底图） -->
+            <el-table-column label="操作" width="70" align="center">
+              <template #default="{ row }">
+                <el-button link type="success" size="small" @click.stop="openTiffPreview(row)">预览</el-button>
+              </template>
+            </el-table-column>
             <template #empty>
               <el-empty description="暂无 TIFF 文件，请先到栅格数据页导入" :image-size="60" />
             </template>
@@ -94,6 +100,14 @@
   <!-- 需求 21：矢量文件行内预览弹窗（MapPreview 带底图） -->
   <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
     <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" />
+  </el-dialog>
+
+  <!-- 需求 22：TIFF 文件行内预览弹窗（仅出图，不带底图，与融合预览同款） -->
+  <el-dialog v-model="tpDlg.visible" :title="tpDlg.title" width="720px" destroy-on-close>
+    <div class="pv-tif">
+      <img v-if="!tpDlg.fail" :src="tpDlg.url" @error="tpDlg.fail = true" alt="TIFF 预览" />
+      <el-empty v-else description="该 TIFF 暂不支持出图渲染" :image-size="80" />
+    </div>
   </el-dialog>
 </template>
 
@@ -155,6 +169,16 @@ function openVecPreview(row) {
   pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
   pvDlg.wkt = row.wkt
   pvDlg.visible = true
+}
+
+// 需求 22：TIFF 文件行内预览（仅 TIF 出图，不带底图）
+const tpDlg = reactive({ visible: false, title: '', url: '', fail: false })
+function openTiffPreview(row) {
+  if (!row || !row.name) return
+  tpDlg.title = '预览 - ' + row.name
+  tpDlg.fail = false
+  tpDlg.url = demApi.renderUrl(row.name) + '&_ts=' + Date.now()
+  tpDlg.visible = true
 }
 
 const typeOf = wkt => {
