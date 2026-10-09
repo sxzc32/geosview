@@ -70,29 +70,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitItg">提交数据融合</el-button>
-        <el-button class="btn-3d" :disabled="!canPreview" @click="togglePreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
-      </el-form-item>
-      <el-form-item v-if="showPreview && canPreview" label="融合预览">
-        <div class="preview-wrap">
-          <!-- 需求 18：仅出图预览所选 TIFF，不带底图 -->
-          <div class="pv-tif" v-loading="pvLoading" element-loading-text="渲染 TIFF…">
-            <img v-if="!pvRenderFail" :src="tiffRenderUrl" @error="pvRenderFail = true" alt="TIFF 预览" />
-            <el-empty v-else description="该 TIFF 暂不支持出图渲染，仅展示元信息" :image-size="80" />
-          </div>
-          <el-descriptions v-if="pvMeta" :column="3" border size="small" class="pv-desc">
-            <el-descriptions-item label="文件名">{{ pvMeta.name }}</el-descriptions-item>
-            <el-descriptions-item label="格式">{{ pvMeta.format || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="大小">{{ fmtSize(pvMeta.size) }}</el-descriptions-item>
-            <el-descriptions-item v-if="pvMeta.width && pvMeta.height" label="尺寸">
-              {{ pvMeta.width }} × {{ pvMeta.height }}
-            </el-descriptions-item>
-            <el-descriptions-item v-if="Array.isArray(pvMeta.bbox) && pvMeta.bbox.length === 4"
-                                  label="覆盖范围" :span="2">
-              {{ pvMeta.bbox.map(v => Number(Number(v).toFixed(6))).join(', ') }}
-            </el-descriptions-item>
-          </el-descriptions>
-          <div class="hint">预览为所选 TIFF 出图（不带底图）；正式融合结果提交后在任务中心预览/下载查看</div>
-        </div>
       </el-form-item>
     </el-form>
   </el-card>
@@ -220,32 +197,6 @@ async function loadTiffs() {
   }
 }
 
-const canPreview = computed(() => !!(vecSel.value && vecSel.value.wkt && tiffSel.value))
-const showPreview = ref(false)
-
-/** 需求 18：预览仅渲染所选 TIFF 出图（不带底图），附元信息；渲染失败降级为仅元信息 */
-const pvMeta = ref(null)
-const pvLoading = ref(false)
-const pvRenderFail = ref(false)
-const pvTs = ref('')
-const tiffRenderUrl = computed(() =>
-  tiffSel.value ? `${demApi.renderUrl(tiffSel.value.name)}&_ts=${pvTs.value}` : '')
-async function togglePreview() {
-  showPreview.value = !showPreview.value
-  if (!showPreview.value || !tiffSel.value) return
-  pvRenderFail.value = false
-  pvLoading.value = true
-  try {
-    pvMeta.value = await demApi.preview(tiffSel.value.name)
-    pvTs.value = String(Date.now()) // 时间戳防缓存，避免上次渲染残留
-  } catch (e) {
-    pvMeta.value = null
-    ElMessage.warning('TIFF 元信息获取失败：' + e.message)
-  } finally {
-    pvLoading.value = false
-  }
-}
-
 // 需求 38：TIFF 地理范围缓存（name → bbox=[xmin,ymin,xmax,ymax]，经纬度）；null 表示不可得
 const tiffBboxCache = {}
 async function getTiffBbox(name) {
@@ -294,7 +245,6 @@ async function submitItg() {
   try {
     const res = await integrateApi.submit({ vector_id: vecSel.value.id, tiff: tiffSel.value.name })
     ElMessage.success(`已提交任务 ${res.task_id}`)
-    showPreview.value = false
     if (switchTab) switchTab('tasks')
   } catch (e) {
     ElMessage.error(e.message)
@@ -311,13 +261,10 @@ onMounted(() => { loadVecs(); loadTiffs() })
 .picker { width: 100%; }
 .picker-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .picker-pager { display: flex; justify-content: flex-end; margin-top: 8px; }
-.preview-wrap { width: 100%; }
-.preview-wrap .hint { margin-top: 6px; }
 .pv-tif {
   display: flex; align-items: center; justify-content: center;
   min-height: 200px; max-height: 420px; overflow: auto;
   background: #fff; border: 1px solid #dcdfe6; border-radius: 4px; padding: 12px;
 }
 .pv-tif img { max-width: 100%; max-height: 396px; object-fit: contain; image-rendering: pixelated; }
-.pv-desc { margin-top: 10px; }
 </style>
