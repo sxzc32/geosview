@@ -60,8 +60,8 @@
         <ul class="files">
           <li v-for="f in detail.files || []" :key="fname(f)">
             <a :href="taskFileUrl(detail.task_id, fname(f))" target="_blank">{{ fname(f) }}</a>
-            <el-button v-if="isTif(fname(f))" text type="success" size="small"
-                       class="file-pv" @click="openTaskPreview(detail.task_id, fname(f))">预览</el-button>
+            <el-button v-if="canPreviewFile(detail.type, fname(f))" text type="success" size="small"
+                       class="file-pv" @click="previewFile(detail.task_id, detail.type, fname(f))">预览</el-button>
           </li>
           <li v-if="!(detail.files || []).length" class="hint">无产物文件</li>
         </ul>
@@ -84,6 +84,16 @@
         <el-empty v-else description="该产物暂不支持出图渲染（仅未压缩 GeoTIFF）" :image-size="80" />
       </div>
     </el-dialog>
+
+    <!-- 需求 49：coverage 任务地图预览（coverage.shp + 底图） -->
+    <el-dialog v-model="mapVisible" :title="`覆盖预览 ${mapTaskId}`" width="860px" top="6vh" destroy-on-close>
+      <div v-loading="mapLoading" element-loading-text="加载覆盖结果…">
+        <MapPreview :layers="mapLayers" :height="420" :legend="false" />
+        <div class="hint" style="margin-top: 6px">
+          彩色多边形为各高度层的信号覆盖范围（coverage.shp），底图辅助定位
+        </div>
+      </div>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -91,6 +101,8 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, demApi, taskFileUrl, taskZipUrl } from '../api'
+import { geomToWkt } from '../wkt'
+import MapPreview from './components/MapPreview.vue'
 
 const INTERVAL = 3000
 const tasks = ref([])
@@ -185,8 +197,20 @@ async function openTaskPreview(taskId, name) {
   }
 }
 
-/** 列表行预览：取任务详情，定位首个 TIF 产物；无则提示 */
+/** 列表行预览：按任务类型分流（需求 49）
+ *  - coverage → 地图弹窗：coverage.shp 几何 + 底图（走本地 coverage-geojson，不依赖上游任务详情）
+ *  - integrate → 直接渲染融合产物 integrated.tif（产物按 task_id 从文件系统读取，同样不依赖详情）
+ *  - 其它 → 查详情找首个 TIF；详情过期时给出明确提示
+ */
 async function previewTask(row) {
+  if (row.type === 'coverage') {
+    await previewCoverageMap(row.task_id)
+    return
+  }
+  if (row.type === 'integrate') {
+    openTaskPreview(row.task_id, 'integrated.tif')
+    return
+  }
   try {
     const d = await geosApi.task(row.task_id)
     const tif = (d.files || []).map(fname).find(isTif)
@@ -196,8 +220,49 @@ async function previewTask(row) {
     }
     openTaskPreview(d.task_id || row.task_id, tif)
   } catch (e) {
-    ElMessage.error(e.message)
+    ElMessage.error('任务详情获取失败：' + e.message + '（上游仅保留近期任务详情，产物可能已无法预览）')
   }
+}
+
+// ---- 需求 49：coverage 任务地图预览（coverage.shp + 底图） ----
+const COV_PALETTE = ['#1e6fff', '#e64340', '#18a058', '#f0a020', '#9254de',
+  '#13c2c2', '#eb2f96', '#a0d911', '#fa8c16', '#2f54eb']
+const mapVisible = ref(false)
+const mapTaskId = ref('')
+const mapLayers = ref([])
+const mapLoading = ref(false)
+
+async function previewCoverageMap(taskId) {
+  mapTaskId.value = taskId
+  mapLayers.value = []
+  mapLoading.value = true
+  mapVisible.value = true
+  try {
+    const data = await demApi.coverageGeojson(taskId)
+    mapLayers.value = (data.features || [])
+      .map((f, i) => ({
+        wkt: geomToWkt(f.geometry),
+        color: COV_PALETTE[i % COV_PALETTE.length],
+        weight: 2
+      }))
+      .filter(it => it.wkt)
+    if (!mapLayers.value.length) {
+      ElMessage.warning('该任务无覆盖结果（coverage.shp 为空）')
+      mapVisible.value = false
+    }
+  } catch (e) {
+    mapVisible.value = false
+    ElMessage.error('覆盖结果加载失败：' + e.message)
+  } finally {
+    mapLoading.value = false
+  }
+}
+
+/** 详情对话框产物预览入口分流：coverage 的 shp 走地图，TIF 走出图 */
+const canPreviewFile = (type, name) => isTif(name) || (type === 'coverage' && name === 'coverage.shp')
+function previewFile(taskId, type, name) {
+  if (type === 'coverage' && name === 'coverage.shp') return previewCoverageMap(taskId)
+  openTaskPreview(taskId, name)
 }
 
 onMounted(() => {
