@@ -2,7 +2,7 @@
   <div class="map-preview">
     <div ref="mapEl" class="preview-map" :style="{ height: height + 'px' }"></div>
     <div v-if="legend" class="preview-legend">
-      <span><i class="dot dot-a"></i>{{ legendA }}</span>
+      <span v-if="hasA"><i class="dot dot-a"></i>{{ legendA }}</span>
       <span v-if="hasB"><i class="dot dot-b"></i>{{ legendB }}</span>
       <span v-if="hasR"><i class="dot dot-r"></i>{{ legendR }}</span>
     </div>
@@ -37,6 +37,7 @@ const props = defineProps({
 })
 
 const mapEl = ref(null)
+const hasA = ref(false)
 const hasB = ref(false)
 const hasR = ref(false)
 let map = null
@@ -122,6 +123,7 @@ function render() {
       fillOpacity: 0.15, dashArray: it.dashArray || ''
     })
   })
+  hasA.value = !!pa
   hasB.value = !!pb
   hasR.value = !!pr
   fitAll()

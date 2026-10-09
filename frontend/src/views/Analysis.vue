@@ -68,8 +68,8 @@
         <!-- 点击「预览」后才显示地图与几何体叠加（需求 5） -->
         <template v-if="showShapeMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :key="`shape-${shapeEpoch}`" :wkt-a="shapeWkt" :wkt-r="shapeRes" :height="300" tab-name="analysis"
-                      legend-a="输入几何" legend-r="分析结果" />
+          <MapPreview :key="`shape-${shapeEpoch}`" :wkt-r="shapeRes" :height="300" tab-name="analysis"
+                      legend-r="分析结果" />
         </template>
       </el-tab-pane>
 
@@ -101,8 +101,8 @@
         </template>
         <template v-if="showMeshMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :key="`mesh-${meshEpoch}`" :wkt-a="meshWkt" :wkt-r="meshRes" :height="300" tab-name="analysis"
-                      legend-a="输入点集" legend-r="分析结果" />
+          <MapPreview :key="`mesh-${meshEpoch}`" :wkt-r="meshRes" :height="300" tab-name="analysis"
+                      legend-r="分析结果" />
         </template>
       </el-tab-pane>
 
@@ -158,8 +158,8 @@
         </template>
         <template v-if="showTerrainMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :key="`terrain-${terrainEpoch}`" :wkt-a="terrainWkt" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
-                      tab-name="analysis" legend-a="高程点" legend-r="TIN 三角网" />
+          <MapPreview :key="`terrain-${terrainEpoch}`" :wkt-r="terrainTin" :layers="terrainQLayers" :height="300"
+                      tab-name="analysis" legend-r="TIN 三角网" />
         </template>
       </el-tab-pane>
 
@@ -405,6 +405,7 @@ async function runShape(op, params) {
   try {
     const res = await geosApi.geometry({ op, wkt: shapeWkt.value.trim(), ...params })
     shapeRes.value = res.result
+    if (showShapeMap.value) shapeEpoch.value++ // 需求 56：重挂载确保预览只渲染最新结果
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -431,6 +432,7 @@ async function runMesh(op) {
   try {
     const res = await geosApi.geometry({ op, wkt, only_edges: meshEdges.value ? 1 : 0 })
     meshRes.value = res.result
+    if (showMeshMap.value) meshEpoch.value++ // 需求 56：重挂载确保预览只渲染最新结果
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
@@ -472,6 +474,7 @@ async function runTerrain() {
   busy.value = 'terrain'
   try {
     terrainRes.value = await analysisApi.terrain({ points, queries })
+    if (showTerrainMap.value) terrainEpoch.value++ // 需求 56：重挂载确保预览只渲染最新结果
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
