@@ -58,6 +58,7 @@
     <template v-if="resultText !== null">
       <el-divider content-position="left">计算结果</el-divider>
       <el-input :model-value="resultText" type="textarea" :rows="6" readonly class="mono" />
+      <div v-if="resultUnit" class="hint" style="margin-top: 6px">单位：{{ resultUnit }}</div>
       <div style="margin-top: 8px">
         <el-button size="small" @click="copy(resultText)">复制结果</el-button>
       </div>
@@ -296,6 +297,26 @@ const rawJson = ref('')
 const needTwo = computed(() => TWO_GEOS.has(op.value))
 const params = computed(() => OP_PARAMS[op.value] || [])
 const needWkt1 = computed(() => op.value !== 'from_wkb')
+
+// 需求 28：量值类操作结果的单位描述（实际单位取决于输入坐标的坐标系：经纬度为度，投影坐标如米制为米）
+const RESULT_UNITS = {
+  area: '坐标系线性单位的平方（经纬度坐标为平方度 °²，米制投影坐标为平方米 m²）',
+  length: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  perimeter: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  length_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
+  distance: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  distance_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
+  distance_nearest: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  distance_nearest_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
+  hausdorff: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  frechet: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  num_points: '个（无量纲）',
+  num_geometries: '个（无量纲）',
+  num_interior_rings: '个（无量纲）',
+  dimension: '维（无量纲）',
+  coordinate_dimension: '维（无量纲）'
+}
+const resultUnit = computed(() => RESULT_UNITS[op.value] || '')
 
 // 结果是否为 WKT 文本（用于地图绿色结果图层）
 const isWkt = s => /^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*[{(ZM\s]/i.test(s || '')
