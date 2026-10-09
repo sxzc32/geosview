@@ -44,7 +44,8 @@
         <el-input v-model="fclass" clearable style="width: 200px" placeholder="可选，如 fence / station" />
         <el-button type="primary" :loading="loading" style="margin-left: 12px" @click="run">执行查询</el-button>
         <el-button @click="clearResults">清空结果</el-button>
-          <el-button class="btn-3d" @click="showPreview = true">预览</el-button>
+          <!-- 需求 45：预览按钮带开关功能，点击展开/收起预览叠加 -->
+          <el-button class="btn-3d" @click="showPreview = !showPreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
