@@ -15,8 +15,9 @@
                 <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="76">
+            <el-table-column label="操作" width="130">
               <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
                 <el-button text type="primary" size="small" @click.stop="chooseFeat(row)">选用</el-button>
               </template>
             </el-table-column>
@@ -68,8 +69,6 @@
         <el-button @click="fillSample('point')">示例：点</el-button>
         <el-button @click="fillSample('multipoint')">示例：点集</el-button>
         <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
-        <!-- 需求 40：预览按钮带开关功能，点击展开/收起地图预览 -->
-        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
@@ -87,20 +86,10 @@
       </el-collapse>
     </template>
 
-    <!-- 点击「预览」后才显示地图与几何体叠加（需求 3） -->
-    <template v-if="showMap">
-      <el-divider content-position="left">地图预览（蓝 = A，红 = B，绿 = 结果）</el-divider>
-      <MapPreview
-        :wkt-a="previewA"
-        :wkt-b="previewB"
-        :wkt-r="previewR"
-        :height="320"
-        :tab-name="'geometry'"
-        legend-a="几何 A"
-        legend-b="几何 B"
-        legend-r="结果"
-      />
-    </template>
+    <!-- 需求 63：矢量数据行内「预览」弹窗（带底图，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" :tab-name="'geometry'" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
@@ -137,6 +126,15 @@ function chooseFeat(row) {
   wkt1.value = row.wkt
   ElMessage.success(`已将「${row.name || '#' + row.id}」填入 WKT 几何 A`)
 }
+/* ---- 需求 63：矢量数据行内预览弹窗（带底图，仅显示当前对象几何） ---- */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
+
 onMounted(loadFeats)
 
 const WKT_TYPES = 'POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION'
@@ -357,7 +355,6 @@ const wkt1 = ref(SAMPLES.polygon)
 const wkt2 = ref('POLYGON ((116.40 39.95, 116.60 39.95, 116.60 40.05, 116.40 40.05, 116.40 39.95))')
 const dyn = reactive({})
 const loading = ref(false)
-const showMap = ref(false)
 const resultText = ref(null)
 const rawJson = ref('')
 
@@ -384,14 +381,6 @@ const RESULT_UNITS = {
   coordinate_dimension: '维（无量纲）'
 }
 const resultUnit = computed(() => RESULT_UNITS[op.value] || '')
-
-// 结果是否为 WKT 文本（用于地图绿色结果图层）
-const isWkt = s => /^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*[{(ZM\s]/i.test(s || '')
-
-const previewA = computed(() => (needWkt1.value ? wkt1.value : ''))
-const previewB = computed(() => (needTwo.value ? wkt2.value : ''))
-const previewR = computed(() =>
-  resultText.value && isWkt(resultText.value) ? resultText.value : '')
 
 function resetParams() {
   Object.keys(dyn).forEach(k => delete dyn[k])
