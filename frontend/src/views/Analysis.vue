@@ -8,14 +8,42 @@
       <!-- ============ 几何形态 ============ -->
       <el-tab-pane label="几何形态" name="shape" lazy>
         <el-form label-width="120px" size="default">
+          <!-- 需求 54：矢量数据改列表 + 5 条分页，点行/「选用」回填输入几何 -->
+          <el-form-item label="矢量数据">
+            <div style="width: 100%">
+              <el-table :data="FEAT.rows" v-loading="FEAT.loading" size="small" style="width: 100%"
+                        highlight-current-row @row-click="FEAT.choose">
+                <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+                <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+                </el-table-column>
+                <el-table-column label="类型" width="120">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="76">
+                  <template #default="{ row }">
+                    <el-button text type="primary" size="small" @click.stop="FEAT.choose(row)">选用</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-pagination background layout="prev, pager, next, total" :total="FEAT.total"
+                             :page-size="FEAT.pageSize" :current-page="FEAT.page"
+                             style="margin-top: 6px" @current-change="FEAT.onPage" />
+              <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入下方输入框</div>
+            </div>
+          </el-form-item>
           <el-form-item label="输入几何">
-            <el-select v-model="shapeSel" filterable clearable placeholder="从矢量数据选择…"
-                       style="width: 260px; margin-right: 10px" @change="w => (shapeWkt = w || '')">
-              <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                         :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-            </el-select>
             <el-input v-model="shapeWkt" type="textarea" :rows="3" class="mono"
                       placeholder="POLYGON / LINESTRING / MULTIPOINT …" />
+            <div class="wkt-import">
+              <!-- 需求 54：导入仅回填本输入框，不入库 -->
+              <el-upload :show-file-list="false" accept=".csv" :http-request="importWktFile">
+                <el-button>导入 WKT 文件</el-button>
+              </el-upload>
+              <span class="hint">支持矢量数据「导出」的 .csv（fclass,wkt 两列），取第一条几何；仅回填输入框，不入库</span>
+            </div>
           </el-form-item>
           <el-form-item label="凹包参数">
             <span class="hint" style="margin-right: 8px">ratio（0~1，越小越贴近）</span>
@@ -214,7 +242,7 @@
 </template>
 
 <script setup>
-import { ref, computed, provide, onMounted } from 'vue'
+import { ref, reactive, computed, provide, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, analysisApi, featureApi } from '../api'
 import { parseWKT } from '../wkt'
@@ -296,11 +324,78 @@ function ptsToWkt(pts, dim3 = false) {
 
 /* ---------- 几何形态 ---------- */
 const shapeWkt = ref('')
-const shapeSel = ref('')
 const shapeRes = ref('')
 const shapeOp = ref('')
 const hullRatio = ref(0.3)
 const hullHoles = ref(false)
+
+/* ---- 矢量数据选择（需求 54）：列表 + 5 条分页，「选用」回填输入几何（不入库） ---- */
+const WKT_TYPES = 'POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION'
+const wktType = wkt => (String(wkt || '').match(new RegExp(`^\\s*(${WKT_TYPES})`, 'i')) || ['', '-'])[1].toUpperCase()
+const typeTag = wkt => {
+  const t = wktType(wkt)
+  return t.startsWith('POLYGON') || t === 'GEOMETRYCOLLECTION' ? 'success'
+    : t.startsWith('LINE') ? 'warning' : t.startsWith('POINT') ? 'primary' : 'info'
+}
+const WKT_RE = /^\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s/i
+
+/** 导入 WKT 文件（需求 54）：.csv 与矢量「导出」结构一致，仅回填输入框，不入库 */
+function importWktFile({ file }) {
+  const parseCsvLine = line => {
+    const out = []
+    let cur = '', inQ = false
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]
+      if (inQ) {
+        if (ch === '"') {
+          if (line[i + 1] === '"') { cur += '"'; i++ }
+          else inQ = false
+        } else cur += ch
+      } else if (ch === '"') inQ = true
+      else if (ch === ',') { out.push(cur); cur = '' }
+      else cur += ch
+    }
+    out.push(cur)
+    return out
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    let text = String(reader.result || '')
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1) // 去 BOM
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    // 跳过表头（fclass,wkt 或旧版 id,name,fclass,wkt）
+    if (lines.length && /^(id|name|fclass)\s*,/i.test(lines[0])) lines.shift()
+    for (const line of lines) {
+      const wkt = (parseCsvLine(line).find(c => WKT_RE.test(c)) || '').trim()
+      if (!wkt) continue
+      shapeWkt.value = wkt
+      ElMessage.success('已导入 WKT 到输入几何')
+      return
+    }
+    ElMessage.warning('CSV 中未找到 WKT 几何（需 fclass,wkt 两列，wkt 以 POINT/LINESTRING/POLYGON… 开头）')
+  }
+  reader.readAsText(file)
+}
+
+/** 矢量列表分页状态（5 条/页，选用回填 shapeWkt） */
+const FEAT = reactive({
+  rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+  async load() {
+    FEAT.loading = true
+    try {
+      const data = await featureApi.list({ limit: FEAT.pageSize, offset: (FEAT.page - 1) * FEAT.pageSize })
+      FEAT.rows = data.features || []
+      FEAT.total = data.total || 0
+    } catch (e) { FEAT.rows = []; FEAT.total = 0 }
+    finally { FEAT.loading = false }
+  },
+  onPage(p) { FEAT.page = p; FEAT.load() },
+  choose(row) {
+    if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+    shapeWkt.value = row.wkt
+    ElMessage.success(`已将「${row.name || '#' + row.id}」填入输入几何`)
+  }
+})
 
 async function runShape(op, params) {
   if (!shapeWkt.value.trim()) return ElMessage.warning('请先输入几何（或点示例）')
@@ -467,7 +562,7 @@ async function loadFeats() {
     feats.value = data.features || []
   } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
 }
-onMounted(loadFeats)
+onMounted(() => { FEAT.load(); loadFeats() })
 </script>
 
 <style scoped>
