@@ -1,6 +1,32 @@
 <template>
   <el-card shadow="never">
     <el-form label-width="120px" size="default">
+      <!-- 需求 52：矢量数据选择置顶，改为列表 + 5 条分页，点行/「选用」回填 WKT 几何 A -->
+      <el-form-item label="矢量数据">
+        <div style="width: 100%">
+          <el-table :data="featRows" v-loading="featLoading" size="small" style="width: 100%"
+                    highlight-current-row @row-click="chooseFeat">
+            <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="chooseFeat(row)">选用</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination small background layout="prev, pager, next, total" :total="featTotal"
+                         :page-size="featPageSize" :current-page="featPage"
+                         style="margin-top: 6px" @current-change="onFeatPage" />
+          <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入「WKT 几何 A」输入框</div>
+        </div>
+      </el-form-item>
       <el-form-item label="操作">
         <el-select v-model="op" filterable style="width: 320px" @change="resetParams">
           <el-option-group v-for="g in groups" :key="g.label" :label="g.label">
@@ -12,25 +38,16 @@
       <el-form-item v-if="needWkt1" label="WKT 几何 A">
         <el-input v-model="wkt1" type="textarea" :rows="4" class="mono" placeholder="POINT (116.3 39.9)" />
         <div class="wkt-import">
-          <el-select v-model="sel1" filterable clearable placeholder="从矢量数据导入…"
-                     style="width: 260px" @change="w => { if (w) wkt1 = w }">
-            <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                       :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-          </el-select>
+          <!-- 需求 52：导入仅回填本输入框，不入库 -->
           <el-upload :show-file-list="false" accept=".csv" :http-request="f => importWktFile('A', f)">
             <el-button>导入 WKT 文件</el-button>
           </el-upload>
-          <span class="hint">支持矢量数据「导出」的 .csv（fclass,wkt 两列），取第一条几何</span>
+          <span class="hint">支持矢量数据「导出」的 .csv（fclass,wkt 两列），取第一条几何；仅回填输入框，不入库</span>
         </div>
       </el-form-item>
       <el-form-item v-if="needTwo" label="WKT 几何 B">
         <el-input v-model="wkt2" type="textarea" :rows="4" class="mono" placeholder="第二几何（二元操作 / 关系判断必填）" />
         <div class="wkt-import">
-          <el-select v-model="sel2" filterable clearable placeholder="从矢量数据导入…"
-                     style="width: 260px" @change="w => { if (w) wkt2 = w }">
-            <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                       :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-          </el-select>
           <el-upload :show-file-list="false" accept=".csv" :http-request="f => importWktFile('B', f)">
             <el-button>导入 WKT 文件</el-button>
           </el-upload>
@@ -93,18 +110,42 @@ import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
 
-/* ---- WKT 导入（需求 16）：矢量数据下拉 + WKT 文件上传 ---- */
-const feats = ref([])
-const sel1 = ref('')
-const sel2 = ref('')
+/* ---- 矢量数据选择（需求 52）：置顶列表 + 5 条分页，「选用」回填 WKT 几何 A（不入库） ---- */
+const featRows = ref([])
+const featTotal = ref(0)
+const featPage = ref(1)
+const featPageSize = 5
+const featLoading = ref(false)
 
 async function loadFeats() {
+  featLoading.value = true
   try {
-    const data = await featureApi.list({ limit: 200 })
-    feats.value = data.features || []
-  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
+    const data = await featureApi.list({ limit: featPageSize, offset: (featPage.value - 1) * featPageSize })
+    featRows.value = data.features || []
+    featTotal.value = data.total || 0
+  } catch (e) { featRows.value = []; featTotal.value = 0 }
+  finally { featLoading.value = false }
+}
+function onFeatPage(p) {
+  featPage.value = p
+  loadFeats()
+}
+
+/** 点行或「选用」→ 将该矢量 WKT 填入 WKT 几何 A 输入框 */
+function chooseFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  wkt1.value = row.wkt
+  ElMessage.success(`已将「${row.name || '#' + row.id}」填入 WKT 几何 A`)
 }
 onMounted(loadFeats)
+
+const WKT_TYPES = 'POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION'
+const wktType = wkt => (String(wkt || '').match(new RegExp(`^\\s*(${WKT_TYPES})`, 'i')) || ['', '-'])[1].toUpperCase()
+const typeTag = wkt => {
+  const t = wktType(wkt)
+  return t.startsWith('POLYGON') || t === 'GEOMETRYCOLLECTION' ? 'success'
+    : t.startsWith('LINE') ? 'warning' : t.startsWith('POINT') ? 'primary' : 'info'
+}
 
 const WKT_RE = /^\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s/i
 
@@ -141,8 +182,8 @@ function importWktFile(target, { file }) {
       // 取本行中最像 WKT 的列（兼容 fclass,wkt 两列与旧版四列）
       const wkt = (cols.find(c => WKT_RE.test(c)) || '').trim()
       if (!wkt) continue
-      if (target === 'A') { wkt1.value = wkt; sel1.value = '' }
-      else { wkt2.value = wkt; sel2.value = '' }
+      if (target === 'A') wkt1.value = wkt
+      else wkt2.value = wkt
       ElMessage.success(`已导入 WKT 到几何 ${target}`)
       return
     }
