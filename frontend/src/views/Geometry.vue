@@ -23,7 +23,7 @@
           </el-table>
           <el-pagination small background layout="prev, pager, next, total" :total="featTotal"
                          :page-size="featPageSize" :current-page="featPage"
-                         style="margin-top: 6px" @current-change="onFeatPage" />
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="onFeatPage" />
           <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入「WKT 几何 A」输入框</div>
         </div>
       </el-form-item>
