@@ -37,7 +37,8 @@
         <el-button @click="fillSample('line3d')">示例：3D 线</el-button>
         <el-button @click="fillSample('poly2d')">示例：2D 面</el-button>
         <el-button @click="fillSample('poly3d')">示例：3D 面</el-button>
-        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
+        <!-- 需求 41：预览按钮带开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
