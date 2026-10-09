@@ -27,7 +27,7 @@
           <el-table-column label="操作" width="196" fixed="right" class-name="op-col">
             <template #default="{ row }">
               <el-button link type="success" size="small" @click="openPreview(row)">预览</el-button>
-              <el-button link type="warning" size="small" @click="exportWkt(row)">导出</el-button>
+              <el-button link type="warning" size="small" @click="exportCsv(row)">导出</el-button>
               <el-button link type="primary" size="small" @click="openEdit(row)">修改</el-button>
               <el-popconfirm title="确认删除该矢量数据？" @confirm="doDelete(row)">
                 <template #reference>
@@ -206,16 +206,19 @@ function openPreview(row) {
   window.open(location.origin + location.pathname + '#/preview/vector/' + row.id, '_blank')
 }
 
-/** 需求 26：以 WKT 文本导出单条矢量数据（.wkt 文件下载） */
-function exportWkt(row) {
+/** 需求 32：以 CSV 格式导出单条矢量数据（.csv 文件下载，含 id/名称/分类/WKT） */
+function exportCsv(row) {
   if (!row || !row.wkt) {
     ElMessage.warning('该数据无 WKT 几何，无法导出')
     return
   }
-  const blob = new Blob([row.wkt], { type: 'text/plain;charset=utf-8' })
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+  const line = [row.id, row.name ?? '', row.fclass ?? '', row.wkt].map(esc).join(',')
+  // 带 BOM 便于 Excel 识别 UTF-8 中文
+  const blob = new Blob(['\uFEFF' + line + '\n'], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `${row.name || 'feature_' + row.id}.wkt`
+  a.download = `${row.name || 'feature_' + row.id}.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
