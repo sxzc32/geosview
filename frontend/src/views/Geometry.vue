@@ -51,7 +51,8 @@
         <el-button @click="fillSample('point')">示例：点</el-button>
         <el-button @click="fillSample('multipoint')">示例：点集</el-button>
         <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
-        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
+        <!-- 需求 40：预览按钮带开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
