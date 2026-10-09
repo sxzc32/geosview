@@ -206,16 +206,16 @@ function openPreview(row) {
   window.open(location.origin + location.pathname + '#/preview/vector/' + row.id, '_blank')
 }
 
-/** 需求 32：以 CSV 格式导出单条矢量数据（.csv 文件下载，含 id/名称/分类/WKT） */
+/** 需求 32/33：以 CSV 格式导出单条矢量数据（.csv 下载，仅 分类/WKT 两列，不含 ID 与名称） */
 function exportCsv(row) {
   if (!row || !row.wkt) {
     ElMessage.warning('该数据无 WKT 几何，无法导出')
     return
   }
   const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"'
-  const line = [row.id, row.name ?? '', row.fclass ?? '', row.wkt].map(esc).join(',')
+  const line = [row.fclass ?? '', row.wkt].map(esc).join(',')
   // 带 BOM 便于 Excel 识别 UTF-8 中文
-  const blob = new Blob(['\uFEFF' + line + '\n'], { type: 'text/csv;charset=utf-8' })
+  const blob = new Blob(['\uFEFF' + 'fclass,wkt\n' + line + '\n'], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = `${row.name || 'feature_' + row.id}.csv`
