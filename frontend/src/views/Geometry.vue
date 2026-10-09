@@ -17,10 +17,10 @@
             <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
                        :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
           </el-select>
-          <el-upload :show-file-list="false" accept=".wkt,.txt" :http-request="f => importWktFile('A', f)">
+          <el-upload :show-file-list="false" accept=".csv" :http-request="f => importWktFile('A', f)">
             <el-button>导入 WKT 文件</el-button>
           </el-upload>
-          <span class="hint">支持 .wkt / .txt，多行取第一条几何</span>
+          <span class="hint">支持矢量数据「导出」的 .csv（fclass,wkt 两列），取第一条几何</span>
         </div>
       </el-form-item>
       <el-form-item v-if="needTwo" label="WKT 几何 B">
@@ -31,7 +31,7 @@
             <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
                        :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
           </el-select>
-          <el-upload :show-file-list="false" accept=".wkt,.txt" :http-request="f => importWktFile('B', f)">
+          <el-upload :show-file-list="false" accept=".csv" :http-request="f => importWktFile('B', f)">
             <el-button>导入 WKT 文件</el-button>
           </el-upload>
         </div>
@@ -108,20 +108,45 @@ onMounted(loadFeats)
 
 const WKT_RE = /^\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s/i
 
-/** 导入 WKT 文件：多行文本取第一条几何行，整行填入对应几何框 */
+/** 需求 50：导入 WKT 文件改为 .csv，与矢量数据管理「导出」结构一致（fclass,wkt 两列，
+ *  BOM + 双引号包裹，可带表头），兼容旧版四列（id,name,fclass,wkt）与纯 WKT 文本 */
+function parseCsvLine(line) {
+  const out = []
+  let cur = '', inQ = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (inQ) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++ }
+        else inQ = false
+      } else cur += ch
+    } else if (ch === '"') inQ = true
+    else if (ch === ',') { out.push(cur); cur = '' }
+    else cur += ch
+  }
+  out.push(cur)
+  return out
+}
+
 function importWktFile(target, { file }) {
   const reader = new FileReader()
   reader.onload = () => {
-    const lines = String(reader.result || '').split(/\r?\n/)
-    const line = lines.find(l => WKT_RE.test(l))
-    if (!line) {
-      ElMessage.warning('文件中未找到 WKT 几何（需以 POINT/LINESTRING/POLYGON… 开头）')
+    let text = String(reader.result || '')
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1) // 去 BOM
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    // 跳过表头（fclass,wkt 或旧版 id,name,fclass,wkt）
+    if (lines.length && /^(id|name|fclass)\s*,/i.test(lines[0])) lines.shift()
+    for (const line of lines) {
+      const cols = parseCsvLine(line)
+      // 取本行中最像 WKT 的列（兼容 fclass,wkt 两列与旧版四列）
+      const wkt = (cols.find(c => WKT_RE.test(c)) || '').trim()
+      if (!wkt) continue
+      if (target === 'A') { wkt1.value = wkt; sel1.value = '' }
+      else { wkt2.value = wkt; sel2.value = '' }
+      ElMessage.success(`已导入 WKT 到几何 ${target}`)
       return
     }
-    const wkt = line.trim()
-    if (target === 'A') { wkt1.value = wkt; sel1.value = '' }
-    else { wkt2.value = wkt; sel2.value = '' }
-    ElMessage.success(`已导入 WKT 到几何 ${target}`)
+    ElMessage.warning('CSV 中未找到 WKT 几何（需 fclass,wkt 两列，wkt 以 POINT/LINESTRING/POLYGON… 开头）')
   }
   reader.readAsText(file)
 }
