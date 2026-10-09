@@ -6,10 +6,7 @@
       <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
       <el-button @click="resetFilter">重置</el-button>
       <el-button type="success" @click="openCreate()">新建矢量数据</el-button>
-      <el-upload :show-file-list="false" accept=".geojson,.json,.wkt,.txt" :http-request="importFile" class="inline-upload">
-        <el-button type="warning" plain>导入数据</el-button>
-      </el-upload>
-      <span class="hint">支持 GeoJSON / WKT（每行一条）；新建时可选择「地图手绘」绘制几何，预览请点击行末「预览」按钮</span>
+      <span class="hint">新建时可选择「地图手绘」绘制几何或「导入 CSV」回填几何，预览请点击行末「预览」按钮</span>
     </div>
 
     <el-row :gutter="12">
@@ -89,21 +86,6 @@
         <el-button type="primary" :loading="dlg.saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
-
-    <!-- 导入确认对话框 -->
-    <el-dialog v-model="imp.visible" title="导入矢量数据" width="520px" destroy-on-close>
-      <el-alert :title="`已解析 ${imp.items.length} 条要素（${impStat}），确认后将逐条写入空间要素库`" type="info" :closable="false" />
-      <el-form label-width="90px" style="margin-top: 14px">
-        <el-form-item label="默认分类">
-          <el-input v-model="imp.fclass" maxlength="30" placeholder="导入要素统一挂的分类（可空）" />
-        </el-form-item>
-      </el-form>
-      <div class="hint">名称取要素属性 name（缺失时自动编号）；其余属性原样保存</div>
-      <template #footer>
-        <el-button @click="imp.visible = false">取消</el-button>
-        <el-button type="primary" :loading="imp.saving" @click="confirmImport">确认导入</el-button>
-      </template>
-    </el-dialog>
     </el-card>
 </template>
 
@@ -131,8 +113,6 @@ const dlg = reactive({
   form: { name: '', fclass: '', wkt: '', properties: '' }
 })
 
-const imp = reactive({ visible: false, items: [], fclass: '', saving: false })
-
 /** 手绘参考图层：当前 WKT 转 GeoJSON 传入 MapSketch（蓝），修改模式可在原要素附近重画替换 */
 const dlgSketchFeats = computed(() => {
   const parsed = parseWKT(dlg.form.wkt)
@@ -147,19 +127,6 @@ const typeTag = wkt => {
   return t.startsWith('POLYGON') || t.startsWith('MULTIPOLYGON') ? 'warning'
        : t.startsWith('LINE') ? 'primary' : 'info'
 }
-
-/** 导入统计文案（按几何大类） */
-const impStat = computed(() => {
-  const c = { pt: 0, ln: 0, pg: 0, other: 0 }
-  imp.items.forEach(it => {
-    const t = (parseWKT(it.wkt) || {}).type || ''
-    if (t === 'POINT' || t === 'MULTIPOINT') c.pt++
-    else if (t === 'LINESTRING' || t === 'MULTILINESTRING') c.ln++
-    else if (t === 'POLYGON' || t === 'MULTIPOLYGON') c.pg++
-    else c.other++
-  })
-  return `点 ${c.pt} / 线 ${c.ln} / 面 ${c.pg}` + (c.other ? ` / 其他 ${c.other}` : '')
-})
 
 async function load() {
   loading.value = true
@@ -335,82 +302,6 @@ async function doDelete(row) {
     load()
   } catch (e) {
     ElMessage.error(e.message)
-  }
-}
-
-/** 导入文件解析：JSON 按 GeoJSON 处理，纯文本按 WKT 每行一条 */
-function importFile({ file }) {
-  const reader = new FileReader()
-  reader.onload = () => {
-    try {
-      const text = String(reader.result || '').trim()
-      if (!text) {
-        ElMessage.warning('文件为空')
-        return
-      }
-      const items = []
-      if (text.startsWith('{') || text.startsWith('[')) {
-        const obj = JSON.parse(text)
-        const feats = obj.type === 'FeatureCollection' ? (obj.features || [])
-          : obj.type === 'Feature' ? [obj]
-          : (obj.type && obj.coordinates) ? [{ geometry: obj }]
-          : (obj.geometry && obj.geometry.coordinates) ? [obj]
-          : []
-        feats.forEach(f => {
-          const geom = f.geometry || f
-          const wkt = geomToWkt(geom)
-          if (!wkt) return
-          const p = (f.properties && typeof f.properties === 'object') ? { ...f.properties } : {}
-          const name = String(p.name != null ? p.name : p.Name != null ? p.Name : `导入${items.length + 1}`)
-          delete p.name
-          delete p.Name
-          items.push({ name, fclass: String(p.fclass != null ? p.fclass : ''), properties: p, wkt })
-        })
-      } else {
-        // WKT 文本：每行一条，忽略空行与 // 或 # 注释
-        String(reader.result).split(/\r?\n/).forEach(line => {
-          const s = line.trim()
-          if (!s || s.startsWith('//') || s.startsWith('#')) return
-          const wkt = s.replace(/;\s*$/, '')
-          if (!parseWKT(wkt)) return
-          items.push({ name: `导入${items.length + 1}`, fclass: '', properties: {}, wkt })
-        })
-      }
-      if (!items.length) {
-        ElMessage.warning('未解析到可导入的要素')
-        return
-      }
-      imp.items = items
-      imp.fclass = ''
-      imp.visible = true
-    } catch (e) {
-      ElMessage.error('导入文件解析失败：' + e.message)
-    }
-  }
-  reader.readAsText(file)
-}
-
-async function confirmImport() {
-  imp.saving = true
-  try {
-    let done = 0
-    let fail = 0
-    for (const it of imp.items) {
-      const body = { name: it.name, fclass: (imp.fclass.trim() || it.fclass).trim(), wkt: it.wkt }
-      if (it.properties && Object.keys(it.properties).length) body.properties = it.properties
-      try {
-        await featureApi.create(body)
-        done++
-      } catch {
-        fail++
-      }
-    }
-    imp.visible = false
-    if (fail) ElMessage.warning(`导入完成：成功 ${done} 条，失败 ${fail} 条`)
-    else ElMessage.success(`导入完成：成功 ${done} 条`)
-    reload()
-  } finally {
-    imp.saving = false
   }
 }
 
