@@ -243,7 +243,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, provide, onMounted } from 'vue'
+import { ref, reactive, computed, provide, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, analysisApi, featureApi } from '../api'
 import { parseWKT } from '../wkt'
@@ -287,6 +287,13 @@ const opLabel = {
 
 const subTab = ref('shape')
 provide('activeSubTab', subTab)
+// 需求 57：切换子页签时所有预览重置为关闭状态
+watch(subTab, () => {
+  showShapeMap.value = false
+  showMeshMap.value = false
+  showTerrainMap.value = false
+  showSiteMap.value = false
+})
 
 const feats = ref([])
 const busy = ref('')
