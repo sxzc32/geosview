@@ -93,7 +93,8 @@
         <el-button @click="fillSample('poly')">示例：2D 面</el-button>
         <el-button @click="fillSample('poly3d')">示例：3D 面（Z 保持）</el-button>
         <el-button v-if="wktOut" @click="useResult">结果作为新输入</el-button>
-        <el-button @click="showMap = true">预览</el-button>
+        <!-- 需求 44：预览按钮立体样式 + 开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
