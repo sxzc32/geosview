@@ -21,7 +21,7 @@
         </template>
       </el-table-column>
       <el-table-column label="耗时(ms)" width="100">
-        <template #default="{ row }">{{ row.elapsed_ms == null ? '-' : row.elapsed_ms }}</template>
+        <template #default="{ row }">{{ fmtMs(row.elapsed_ms) }}</template>
       </el-table-column>
       <el-table-column label="创建时间" width="180">
         <template #default="{ row }">{{ fmtTime(row.created_at) }}</template>
@@ -45,7 +45,7 @@
           <el-descriptions-item label="状态">
             <el-tag :type="statusType(detail.status)" size="small">{{ detail.status }}</el-tag>
           </el-descriptions-item>
-          <el-descriptions-item label="耗时(ms)">{{ detail.elapsed_ms == null ? '-' : detail.elapsed_ms }}</el-descriptions-item>
+          <el-descriptions-item label="耗时(ms)">{{ fmtMs(detail.elapsed_ms) }}</el-descriptions-item>
           <el-descriptions-item label="创建时间">{{ fmtTime(detail.created_at) }}</el-descriptions-item>
           <el-descriptions-item label="输出目录" :span="2">
             <span class="mono">{{ detail.output_dir || '-' }}</span>
@@ -115,6 +115,11 @@ let timer = null
 
 function statusType(s) {
   return { pending: 'info', running: 'warning', done: 'success', error: 'danger' }[s] || 'info'
+}
+
+// 需求 58：耗时只显示毫秒整数部分
+function fmtMs(v) {
+  return v == null ? '-' : Math.round(Number(v))
 }
 
 function fmtTime(v) {
