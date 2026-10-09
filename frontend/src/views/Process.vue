@@ -63,7 +63,8 @@
         <el-button @click="fillSample('river')">示例：T 形河道（骨架/中心线）</el-button>
         <el-button @click="fillSample('lshape')">示例：L 形面（三角化/边界）</el-button>
         <el-button v-if="wktOut" @click="useResult">结果作为新输入</el-button>
-        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
+        <!-- 需求 46：预览按钮带开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
