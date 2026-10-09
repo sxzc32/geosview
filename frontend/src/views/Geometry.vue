@@ -199,9 +199,9 @@ const groups = [
 ]
 
 const opDesc = {
-  type: '几何类型名称', num_points: '顶点数', area: '面积（坐标系单位平方）',
-  length: '线长度', perimeter: '周长', length_3d: '线长度（含 Z 高程）',
-  distance: '两几何最小距离',
+  type: '几何类型名称', num_points: '顶点数（个）', area: '面积（平方米 m²）',
+  length: '线长度（米 m）', perimeter: '周长（米 m）', length_3d: '线长度（米 m，含 Z 高程）',
+  distance: '两几何最小距离（米 m）',
   buffer: '缓冲区分析', convex_hull: '凸包', concave_hull: '凹包',
   envelope: '外包矩形', centroid: '质心', simplify: '几何简化', make_valid: '修复无效几何',
   voronoi: '泰森多边形（Voronoi 图）', delaunay: 'Delaunay 三角网',
@@ -210,17 +210,17 @@ const opDesc = {
   intersection_precise: '精确交集', extract_unique_points: '提取唯一顶点',
   normalize: '规范重排顶点顺序',
   affine: '2D 仿射矩阵变换', translate: '平移', scale: '缩放（可绕参考点）', rotate: '旋转（度，可绕参考点）',
-  hausdorff: 'Hausdorff 距离（轨迹整体差异）', frechet: 'Fréchet 距离（考虑走向的相似度）',
-  distance_3d: '两几何最小距离（3D）', distance_nearest: '最近点对（2D）',
-  distance_nearest_3d: '最近点对（3D）',
+  hausdorff: 'Hausdorff 距离（米 m，轨迹整体差异）', frechet: 'Fréchet 距离（米 m，考虑走向的相似度）',
+  distance_3d: '两几何最小距离（米 m，3D）', distance_nearest: '最近点对（米 m，2D）',
+  distance_nearest_3d: '最近点对（米 m，3D）',
   is_valid: '是否有效', is_simple: '是否简单', is_empty: '是否为空', is_closed: '线是否闭合',
   intersection: '交集', union: '并集', difference: '差集 A-B', sym_difference: '对称差',
   intersects: '相交？', contains: '包含？（A 含 B）', within: '被包含？（A 在 B 内）',
   equals: '相等？', touches: '邻接？', crosses: '穿越？', overlaps: '叠置？',
   disjoint: '相离？', covers: '覆盖？', covered_by: '被覆盖？',
   relate: 'DE-9IM 相交矩阵', relate_pattern: '按 DE-9IM 模式匹配',
-  dimension: '几何维度（点0/线1/面2）', coordinate_dimension: '坐标维度（2D/3D）',
-  num_geometries: '子几何数量', num_interior_rings: '内环数量',
+  dimension: '几何维度（维，点0/线1/面2）', coordinate_dimension: '坐标维度（维，2D/3D）',
+  num_geometries: '子几何数量（个）', num_interior_rings: '内环数量（个）',
   to_wkb: 'WKT → WKB 十六进制', from_wkb: 'WKB 十六进制 → WKT'
 }
 
@@ -324,18 +324,18 @@ const needTwo = computed(() => TWO_GEOS.has(op.value))
 const params = computed(() => OP_PARAMS[op.value] || [])
 const needWkt1 = computed(() => op.value !== 'from_wkb')
 
-// 需求 28：量值类操作结果的单位描述（实际单位取决于输入坐标的坐标系：经纬度为度，投影坐标如米制为米）
+// 需求 28/51：量值类操作结果的单位描述（需求 51：距离统一采用米，不随输入坐标系变化）
 const RESULT_UNITS = {
-  area: '坐标系线性单位的平方（经纬度坐标为平方度 °²，米制投影坐标为平方米 m²）',
-  length: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
-  perimeter: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
-  length_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
-  distance: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
-  distance_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
-  distance_nearest: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
-  distance_nearest_3d: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米；含 Z 高程）',
-  hausdorff: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
-  frechet: '坐标系线性单位（经纬度坐标为度，米制投影坐标为米）',
+  area: '平方米（m²）',
+  length: '米（m）',
+  perimeter: '米（m）',
+  length_3d: '米（m，含 Z 高程）',
+  distance: '米（m）',
+  distance_3d: '米（m，3D）',
+  distance_nearest: '米（m）',
+  distance_nearest_3d: '米（m，3D）',
+  hausdorff: '米（m）',
+  frechet: '米（m）',
   num_points: '个（无量纲）',
   num_geometries: '个（无量纲）',
   num_interior_rings: '个（无量纲）',
