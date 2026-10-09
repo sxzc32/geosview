@@ -21,6 +21,12 @@
             <el-table-column label="大小" width="96">
               <template #default="{ row }">{{ fmtSize(row.size) }}</template>
             </el-table-column>
+            <!-- 需求 23：大小列后新增行内预览（仅 TIF 出图，不带底图） -->
+            <el-table-column label="操作" width="70" align="center">
+              <template #default="{ row }">
+                <el-button link type="success" size="small" @click.stop="openDemPreview(row)">预览</el-button>
+              </template>
+            </el-table-column>
           </el-table>
           <el-pagination v-model:current-page="demPage" :page-size="5" :total="filteredDems.length"
                          layout="total, prev, pager, next" background size="small" class="dem-pager" />
@@ -97,6 +103,14 @@
       </el-form-item>
     </el-form>
   </el-card>
+
+  <!-- 需求 23：DEM 行内预览弹窗（仅出图，不带底图） -->
+  <el-dialog v-model="dpDlg.visible" :title="dpDlg.title" width="720px" destroy-on-close>
+    <div class="pv-tif">
+      <img v-if="!dpDlg.fail" :src="dpDlg.url" @error="dpDlg.fail = true" alt="DEM 预览" />
+      <el-empty v-else description="该 DEM 暂不支持出图渲染" :image-size="80" />
+    </div>
+  </el-dialog>
 </template>
 
 <script setup>
@@ -114,6 +128,16 @@ const MODELS = [
   { value: 3, label: '3 - SUI' },
   { value: 4, label: '4 - 自定义衰减' }
 ]
+
+// 需求 23：DEM 行内预览（仅 TIF 出图，不带底图）
+const dpDlg = reactive({ visible: false, title: '', url: '', fail: false })
+function openDemPreview(row) {
+  if (!row || !row.name) return
+  dpDlg.title = '预览 - ' + row.name
+  dpDlg.fail = false
+  dpDlg.url = demApi.renderUrl(row.name) + '&_ts=' + Date.now()
+  dpDlg.visible = true
+}
 
 const cov = reactive({
   lon: 116.3, lat: 39.9, altitude: 100, frequency: 3500, power: 40,
@@ -176,6 +200,12 @@ onMounted(loadDems)
 </script>
 
 <style scoped>
+.pv-tif {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 200px; max-height: 420px; overflow: auto;
+  background: #fff; border: 1px solid #dcdfe6; border-radius: 4px; padding: 12px;
+}
+.pv-tif img { max-width: 100%; max-height: 396px; object-fit: contain; image-rendering: pixelated; }
 .card { margin-bottom: 16px; }
 .dem-picker { width: 100%; }
 .dem-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
