@@ -32,7 +32,8 @@
         <el-button @click="fillSample('tracks')">示例：双轨迹差异</el-button>
         <el-button @click="fillSample('pts3d')">示例：3D 点对</el-button>
         <el-button @click="fillSample('area')">示例：面周长 / 面积</el-button>
-        <el-button class="btn-3d" @click="showMap = true">预览</el-button>
+        <!-- 需求 47：预览按钮带开关功能，点击展开/收起地图预览 -->
+        <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
