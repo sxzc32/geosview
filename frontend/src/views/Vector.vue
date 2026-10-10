@@ -16,6 +16,13 @@
           <el-table-column prop="id" label="ID" width="56" />
           <el-table-column prop="name" label="名称" width="150" show-overflow-tooltip />
           <el-table-column prop="fclass" label="分类" width="80" show-overflow-tooltip />
+          <!-- 需求 69：分类后展示创建/修改时间 -->
+          <el-table-column label="创建时间" width="150">
+            <template #default="{ row }">{{ fmtTime(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column label="修改时间" width="150">
+            <template #default="{ row }">{{ fmtTime(row.updated_at) }}</template>
+          </el-table-column>
           <el-table-column label="类型" width="74">
             <template #default="{ row }">
               <el-tag size="small" :type="typeTag(row.wkt)">{{ typeOf(row.wkt) }}</el-tag>
@@ -122,6 +129,15 @@ const dlgSketchFeats = computed(() => {
 })
 
 const typeOf = wkt => (String(wkt || '').match(/^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)/i) || [, '-'])[1] || '-'
+
+/** 需求 69：epoch 秒 → 本地时间文本 */
+function fmtTime(s) {
+  const v = Number(s)
+  if (!Number.isFinite(v) || v <= 0) return '-'
+  const d = new Date(v * 1000)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
 const typeTag = wkt => {
   const t = typeOf(wkt)
   return t.startsWith('POLYGON') || t.startsWith('MULTIPOLYGON') ? 'warning'

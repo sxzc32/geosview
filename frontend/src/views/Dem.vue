@@ -13,10 +13,17 @@
           <el-button size="small" @click="loadList">刷新</el-button>
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
         </div>
-        <el-table :data="dems" v-loading="loadingList" size="small" border max-height="640">
+        <el-table :data="pagedDems" v-loading="loadingList" size="small" border max-height="640">
           <el-table-column prop="name" label="文件名" show-overflow-tooltip />
           <el-table-column label="大小" width="120">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
+          </el-table-column>
+          <!-- 需求 69：大小后展示创建/修改时间 -->
+          <el-table-column label="创建时间" width="160">
+            <template #default="{ row }">{{ fmtTime(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column label="修改时间" width="160">
+            <template #default="{ row }">{{ fmtTime(row.updated_at) }}</template>
           </el-table-column>
           <el-table-column label="操作" width="170" class-name="op-col">
             <template #default="{ row }">
@@ -29,18 +36,30 @@
             <el-empty description="暂无 DEM 文件" :image-size="60" />
           </template>
         </el-table>
+        <!-- 需求 69：DEM 列表前端分页 -->
+        <div class="pager">
+          <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[10, 20, 50, 100]"
+                         :total="dems.length" layout="total, sizes, prev, pager, next" background />
+        </div>
       </el-card>
     </el-col>
   </el-row>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { demApi } from '../api'
 
 const dems = ref([])
 const loadingList = ref(false)
+// 需求 69：前端分页状态
+const page = ref(1)
+const pageSize = ref(10)
+const pagedDems = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return dems.value.slice(start, start + pageSize.value)
+})
 const uploading = ref(false)
 const uploadPct = ref(0)
 
@@ -56,11 +75,23 @@ async function loadList() {
   try {
     const data = await demApi.list()
     dems.value = data.dems || []
+    // 数据变少（删除/重命名）时收拢页码，避免落在空页
+    const maxPage = Math.max(1, Math.ceil(dems.value.length / pageSize.value))
+    if (page.value > maxPage) page.value = maxPage
   } catch (e) {
     ElMessage.error(e.message)
   } finally {
     loadingList.value = false
   }
+}
+
+/** 需求 69：epoch 秒 → 本地时间文本 */
+function fmtTime(s) {
+  const v = Number(s)
+  if (!Number.isFinite(v) || v <= 0) return '-'
+  const d = new Date(v * 1000)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 async function doUpload({ file }) {
@@ -125,5 +156,6 @@ onMounted(loadList)
 <style scoped>
 .card { margin-bottom: 16px; }
 .upload-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.pager { margin-top: 10px; display: flex; justify-content: flex-end; }
 :deep(td.op-col .cell) { white-space: nowrap; }
 </style>

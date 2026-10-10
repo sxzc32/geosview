@@ -55,7 +55,10 @@ def dem_list():
     for f in sorted(os.listdir(dem_dir)):
         path = os.path.join(dem_dir, f)
         if os.path.isfile(path) and os.path.splitext(f)[1].lower() in _DEM_EXTS:
-            dems.append({"name": f, "size": os.path.getsize(path)})
+            # 需求 69：附创建/修改时间（epoch 秒）；Linux 无原生创建时间，用状态变更时间 st_ctime 近似
+            st = os.stat(path)
+            dems.append({"name": f, "size": os.path.getsize(path),
+                         "created_at": int(st.st_ctime), "updated_at": int(st.st_mtime)})
     return {"ok": 1, "dems": dems}
 
 
