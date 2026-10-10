@@ -68,6 +68,11 @@
                          layout="total, prev, pager, next" background size="small" class="picker-pager" />
         </div>
       </el-form-item>
+      <!-- 需求 89：为矢量数据设置高度（米/填充值），融合成果中矢量范围内像素以该值填充 -->
+      <el-form-item label="矢量高度（可选）">
+        <el-input-number v-model="vecHeight" :min="0" :max="255" :controls="false" style="width: 160px" placeholder="0-255" />
+        <span class="hint" style="margin-left: 10px">融合时矢量数据范围内以该高度值填充（0-255），留空按默认 255 填充</span>
+      </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitItg">提交数据融合</el-button>
       </el-form-item>
@@ -99,6 +104,8 @@ const switchTab = inject('switchTab', null)
 
 const itg = reactive({})
 const loading = ref(false)
+// 需求 89：矢量高度（米，可选），提交时随请求传给后端写入 Z 坐标
+const vecHeight = ref(null)
 
 // ---- 矢量文件列表 ----
 const vecs = ref([])
@@ -243,7 +250,11 @@ async function submitItg() {
   }
   loading.value = true
   try {
-    const res = await integrateApi.submit({ vector_id: vecSel.value.id, tiff: tiffSel.value.name })
+    // 需求 89：高度填了才传；0-255 钳制兜底（el-input-number 失焦才 clamp）
+    const payload = { vector_id: vecSel.value.id, tiff: tiffSel.value.name }
+    const h = Number(vecHeight.value)
+    if (Number.isFinite(h)) payload.height = Math.min(255, Math.max(0, h))
+    const res = await integrateApi.submit(payload)
     ElMessage.success(`已提交任务 ${res.task_id}`)
     if (switchTab) switchTab('tasks')
   } catch (e) {

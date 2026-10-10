@@ -36,6 +36,8 @@ _NAME_RE = re.compile(r"^[\w\u4e00-\u9fa5\-. ]+$")
 class IntegrateReq(BaseModel):
     vector_id: int
     tiff: str
+    # 需求 89：矢量高度（米，可选）——写入几何所有坐标点的 Z 参与融合
+    height: float | None = None
 
 
 def _split_top(s: str):
@@ -122,9 +124,17 @@ def _safe_tiff(name: str) -> str:
     return path
 
 
-def _write_vector_file(vector_id: int, feature: dict) -> str:
-    """把要素落成 GeoJSON 文件；同一要素仅保留最新一份（防目录膨胀）。"""
+def _write_vector_file(vector_id: int, feature: dict, height: float | None = None) -> str:
+    """把要素落成 GeoJSON 文件；同一要素仅保留最新一份（防目录膨胀）。
+
+    需求 89：height 非空时写入 Feature properties（坐标保持 2D——上游 C 库
+    ogr_geom_to_geos 不支持 25D 几何，带 Z 会解析失败）；融合成果中矢量
+    范围内像素由上游以该高度值填充（auto_integrate..._fill）。
+    """
     geom = wkt_to_geojson(feature.get("wkt") or "")
+    props = {"name": feature.get("name") or ""}
+    if height is not None:
+        props["height"] = float(height)
     vdir = CFG["vector_dir"]
     os.makedirs(vdir, exist_ok=True)
     prefix = f"feature_{vector_id}_"
@@ -137,7 +147,7 @@ def _write_vector_file(vector_id: int, feature: dict) -> str:
     path = os.path.join(vdir, f"{prefix}{int(time.time())}.geojson")
     fc = {"type": "FeatureCollection", "features": [{
         "type": "Feature",
-        "properties": {"name": feature.get("name") or ""},
+        "properties": props,
         "geometry": geom,
     }]}
     with open(path, "w", encoding="utf-8") as f:
@@ -160,13 +170,16 @@ async def integrate_submit(req: IntegrateReq):
     feature = r.json().get("feature") or {}
     tiff_path = _safe_tiff(req.tiff)
     try:
-        spatial_path = _write_vector_file(req.vector_id, feature)
+        spatial_path = _write_vector_file(req.vector_id, feature, req.height)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    logger.info("数据融合 spatial=%s tiff=%s", spatial_path, tiff_path)
+    logger.info("数据融合 spatial=%s tiff=%s height=%s", spatial_path, tiff_path, req.height)
+    up_body = {"spatial_path": spatial_path, "tiff_path": tiff_path}
+    if req.height is not None:
+        up_body["height"] = req.height  # 需求 89：矢量范围填充高度（上游 _fill 通道）
     up = await _client.post(
         f"{CFG['geosvr_url']}/api/geos/integrate",
-        json={"spatial_path": spatial_path, "tiff_path": tiff_path})
+        json=up_body)
     return JSONResponse(_safe_json(up), status_code=up.status_code)
 
 
