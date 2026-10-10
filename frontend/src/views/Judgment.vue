@@ -5,11 +5,17 @@
       title="拓扑关系为 GEOS DE-9IM 语义（2D，XY 平面）；3D 部分为距离类计算与阈值判定（按顶点 Z 插补的真 3D，几何无 Z 时按 0 高程计）。"
     />
     <el-form label-width="120px" size="default">
-      <!-- 需求 53：矢量数据 A 改列表 + 5 条分页，点行/「选用」回填 WKT 几何 A -->
+      <!-- 需求 53/68：矢量数据 A 列表 + 5 条分页，行首单选圈或点行选定回填 WKT 几何 A，行内「预览」弹窗 -->
       <el-form-item label="矢量数据 A">
         <div style="width: 100%">
           <el-table :data="A.rows" v-loading="A.loading" size="small" style="width: 100%"
                     highlight-current-row @row-click="A.choose">
+            <!-- 需求 68：行首单选空心圆，风格同「覆盖计算」/「几何计算」选中 -->
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="A.sel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
             <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
             <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
               <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
@@ -21,14 +27,14 @@
             </el-table-column>
             <el-table-column label="操作" width="76">
               <template #default="{ row }">
-                <el-button text type="primary" size="small" @click.stop="A.choose(row)">选用</el-button>
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
               </template>
             </el-table-column>
           </el-table>
           <el-pagination background layout="prev, pager, next, total" :total="A.total"
                          :page-size="A.pageSize" :current-page="A.page"
-                         style="margin-top: 6px" @current-change="A.onPage" />
-          <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入「WKT 几何 A」输入框</div>
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="A.onPage" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「WKT 几何 A」输入框</div>
         </div>
       </el-form-item>
       <el-form-item label="WKT 几何 A">
@@ -42,11 +48,16 @@
           <span class="hint">支持矢量数据「导出」的 .csv（fclass,wkt 两列），取第一条几何；仅回填输入框，不入库</span>
         </div>
       </el-form-item>
-      <!-- 需求 53：矢量数据 B 同款列表 + 分页，回填 WKT 几何 B -->
+      <!-- 需求 53/68：矢量数据 B 同款列表，行首单选圈或点行选定回填 WKT 几何 B -->
       <el-form-item label="矢量数据 B">
         <div style="width: 100%">
           <el-table :data="B.rows" v-loading="B.loading" size="small" style="width: 100%"
                     highlight-current-row @row-click="B.choose">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="B.sel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
             <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
             <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
               <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
@@ -58,14 +69,14 @@
             </el-table-column>
             <el-table-column label="操作" width="76">
               <template #default="{ row }">
-                <el-button text type="primary" size="small" @click.stop="B.choose(row)">选用</el-button>
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
               </template>
             </el-table-column>
           </el-table>
           <el-pagination background layout="prev, pager, next, total" :total="B.total"
                          :page-size="B.pageSize" :current-page="B.page"
-                         style="margin-top: 6px" @current-change="B.onPage" />
-          <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入「WKT 几何 B」输入框</div>
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="B.onPage" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「WKT 几何 B」输入框</div>
         </div>
       </el-form-item>
       <el-form-item label="WKT 几何 B">
@@ -146,11 +157,16 @@
         :tab-name="'judge'" legend-a="几何 A" legend-b="几何 B"
       />
     </template>
+
+    <!-- 需求 68：矢量数据行内「预览」弹窗（带底图，默认 9 级，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" :tab-name="'judge'" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { judgeApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
@@ -241,11 +257,13 @@ function importWktFile(target, { file }) {
   reader.readAsText(file)
 }
 
-/** 矢量列表分页状态工厂（A/B 共用结构，target 为回填目标 ref） */
+/** 矢量列表分页状态工厂（需求 53/68，A/B 共用结构）：行首单选圈（sel）或点行选定，
+ *  watch(sel) 收敛统一回填 target 输入框——行点击与 radio v-model 双路径都改 sel，任一路径失效有另一条兜底 */
 function useFeatList(target, label) {
   const pageSize = 5
   const state = reactive({
     rows: [], total: 0, page: 1, loading: false, pageSize,
+    sel: '',
     async load() {
       state.loading = true
       try {
@@ -258,11 +276,26 @@ function useFeatList(target, label) {
     onPage(p) { state.page = p; state.load() },
     choose(row) {
       if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
-      target.value = row.wkt
-      ElMessage.success(`已将「${row.name || '#' + row.id}」填入 WKT 几何 ${label}`)
+      state.sel = row.id
     }
   })
+  watch(() => state.sel, id => {
+    if (id === '') return
+    const row = state.rows.find(r => r.id === id)
+    if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+    target.value = row.wkt
+    ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入 WKT 几何 ${label}`)
+  })
   return state
+}
+
+/** 需求 68：矢量数据行内「预览」（A/B 共用），弹窗 MapPreview 带底图默认 9 级 */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
 }
 const A = useFeatList(wktA, 'A')
 const B = useFeatList(wktB, 'B')
