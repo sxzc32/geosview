@@ -69,9 +69,10 @@
         </div>
       </el-form-item>
       <!-- 需求 89：为矢量数据设置高度（米/填充值），融合成果中矢量范围内像素以该值填充 -->
+      <!-- 需求 97：高度可正可负，范围 -300 ~ 10000 米 -->
       <el-form-item label="矢量高度（可选）">
-        <el-input-number v-model="vecHeight" :min="0" :max="255" :controls="false" style="width: 160px" placeholder="0-255" />
-        <span class="hint" style="margin-left: 10px">融合时矢量数据范围内以该高度值填充（0-255），留空按默认 255 填充</span>
+        <el-input-number v-model="vecHeight" :min="-300" :max="10000" :controls="false" style="width: 160px" placeholder="-300 ~ 10000" />
+        <span class="hint" style="margin-left: 10px">融合时矢量数据范围内以该高度值填充（米，-300 ~ 10000，可为负），留空按默认 255 填充</span>
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitItg">提交数据融合</el-button>
@@ -250,10 +251,10 @@ async function submitItg() {
   }
   loading.value = true
   try {
-    // 需求 89：高度填了才传；0-255 钳制兜底（el-input-number 失焦才 clamp）
+    // 需求 89：高度填了才传；需求 97：范围 -300 ~ 10000（可为负），钳制兜底（el-input-number 失焦才 clamp）
     const payload = { vector_id: vecSel.value.id, tiff: tiffSel.value.name }
     const h = Number(vecHeight.value)
-    if (Number.isFinite(h)) payload.height = Math.min(255, Math.max(0, h))
+    if (Number.isFinite(h)) payload.height = Math.min(10000, Math.max(-300, h))
     const res = await integrateApi.submit(payload)
     ElMessage.success(`已提交任务 ${res.task_id}`)
     if (switchTab) switchTab('tasks')
