@@ -1,8 +1,8 @@
 <template>
   <el-card shadow="never">
     <div class="toolbar">
-      <el-input v-model="filter.fclass" placeholder="分类筛选（如 fence / station）" clearable style="width: 200px" @keyup.enter="reload" />
       <el-input v-model="filter.q" placeholder="名称子串" clearable style="width: 160px" @keyup.enter="reload" />
+      <el-input v-model="filter.fclass" placeholder="分类筛选（如 fence / station）" clearable style="width: 200px" @keyup.enter="reload" />
       <el-button type="primary" :loading="loading" @click="reload">查询</el-button>
       <el-button @click="resetFilter">重置</el-button>
       <el-button type="success" @click="openCreate()">新建矢量数据</el-button>
