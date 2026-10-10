@@ -14,6 +14,8 @@
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
         </div>
         <el-table :data="pagedDems" v-loading="loadingList" size="small" border max-height="640">
+          <!-- 需求 78：文件名前加 ID 列（序号，分页下跨页连续编号） -->
+          <el-table-column type="index" label="ID" width="64" align="center" :index="idx => (page - 1) * pageSize + idx + 1" />
           <el-table-column prop="name" label="文件名" show-overflow-tooltip />
           <el-table-column label="大小" width="120">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
