@@ -5,12 +5,38 @@
       title="由上游 GEOS 仿射算子计算：支持点/线/面/集合递归变换，输入带 Z 时输出保持 3D 维度。旋转正角度为逆时针；缩放可指定中心（按等效矩阵换算）。"
     />
     <el-form label-width="120px" size="default">
+      <!-- 需求 72：矢量数据下拉改列表（空间判断同款）：行首单选圈或点行选定回填输入框，行内「预览」弹窗 -->
+      <el-form-item label="矢量数据">
+        <div style="width: 100%">
+          <el-table :data="FEAT.rows" v-loading="FEAT.loading" size="small" style="width: 100%"
+                    highlight-current-row @row-click="FEAT.choose">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="FEAT.sel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination background layout="prev, pager, next, total" :total="FEAT.total"
+                         :page-size="FEAT.pageSize" :current-page="FEAT.page"
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="FEAT.onPage" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，内容填入「输入几何」输入框</div>
+        </div>
+      </el-form-item>
       <el-form-item label="输入几何">
-        <el-select v-model="selFeat" filterable clearable placeholder="从矢量数据选择…"
-                   style="width: 260px; margin-right: 10px" @change="w => (wktIn = w || '')">
-          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-        </el-select>
         <el-input v-model="wktIn" type="textarea" :rows="4" class="mono"
                   placeholder="POLYGON / LINESTRING / POINT …（2D 或带 Z）" />
       </el-form-item>
@@ -112,14 +138,62 @@
       <MapPreview :wkt-a="wktIn" :wkt-r="wktOut" :height="320" tab-name="affine"
                   legend-a="输入几何" legend-r="变换结果" />
     </template>
+
+    <!-- 需求 72：矢量数据行内「预览」弹窗（带底图，默认 9 级，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" :tab-name="'affine'" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
+
+/* ---- 矢量数据列表（需求 72，空间判断同款）：5 条分页，行首单选圈或点行选定回填输入框 ---- */
+const WKT_TYPES = 'POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION'
+const wktType = wkt => (String(wkt || '').match(new RegExp(`^\\s*(${WKT_TYPES})`, 'i')) || ['', '-'])[1].toUpperCase()
+const typeTag = wkt => {
+  const t = wktType(wkt)
+  return t.startsWith('POLYGON') || t === 'GEOMETRYCOLLECTION' ? 'success'
+    : t.startsWith('LINE') ? 'warning' : t.startsWith('POINT') ? 'primary' : 'info'
+}
+const FEAT = reactive({
+  rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+  sel: '',
+  async load() {
+    FEAT.loading = true
+    try {
+      const data = await featureApi.list({ limit: FEAT.pageSize, offset: (FEAT.page - 1) * FEAT.pageSize })
+      FEAT.rows = data.features || []
+      FEAT.total = data.total || 0
+    } catch (e) { FEAT.rows = []; FEAT.total = 0 }
+    finally { FEAT.loading = false }
+  },
+  onPage(p) { FEAT.page = p; FEAT.load() },
+  choose(row) {
+    if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+    FEAT.sel = row.id
+  }
+})
+watch(() => FEAT.sel, id => {
+  if (id === '') return
+  const row = FEAT.rows.find(r => r.id === id)
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  wktIn.value = row.wkt
+  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入输入几何`)
+})
+
+/** 需求 72：矢量数据行内「预览」，弹窗 MapPreview 带底图默认 9 级 */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
 
 const showMap = ref(false)
 
@@ -145,8 +219,6 @@ const HINTS = {
 const LABELS = { translate: '平移', scale: '缩放', rotate: '旋转', affine: '通用矩阵' }
 
 const wktIn = ref('')
-const selFeat = ref('')
-const feats = ref([])
 const mode = ref('translate')
 const useCenter = ref(false)
 const busy = ref(false)
@@ -221,11 +293,5 @@ async function copy(text) {
   }
 }
 
-async function loadFeats() {
-  try {
-    const data = await featureApi.list({ limit: 200 })
-    feats.value = data.features || []
-  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
-}
-onMounted(loadFeats)
+onMounted(() => FEAT.load())
 </script>
