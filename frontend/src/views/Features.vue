@@ -64,7 +64,7 @@
           <el-pagination
             v-model:current-page="page"
             v-model:page-size="pageSize"
-            :page-sizes="[50, 100, 200, 500]"
+            :page-sizes="[10, 20, 50, 100]"
             :total="total"
             layout="total, sizes, prev, pager, next"
             background
@@ -119,7 +119,7 @@ const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = ref(50)
+const pageSize = ref(10)
 // 空间关系查询结果（全量）：翻页时本地切片，避免重新拉常规列表覆盖查询结果
 const queryFeatures = ref(null)
 const selected = ref(null)
