@@ -30,7 +30,10 @@
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="showDetail(row.task_id)">详情</el-button>
           <el-button v-if="row.status === 'done'" text type="success" size="small" @click="previewTask(row)">预览</el-button>
-          <el-button text type="primary" size="small" :disabled="row.status !== 'done'" @click="dlZip(row.task_id)">下载 ZIP</el-button>
+          <!-- 需求 101：数据融合任务产物为单文件 integrated.tif，按钮分流为「下载 TIFF」 -->
+          <el-button text type="primary" size="small" :disabled="row.status !== 'done'" @click="dlTask(row)">
+            {{ row.type === 'integrate' ? '下载 TIFF' : '下载 ZIP' }}
+          </el-button>
         </template>
       </el-table-column>
       <template #empty>
@@ -77,8 +80,9 @@
           <li v-if="!(detail.files || []).length" class="hint">无产物文件</li>
         </ul>
 
-        <el-button v-if="detail.zip || detail.status === 'done'" type="primary" size="small" @click="dlZip(detail.task_id)">
-          下载任务 ZIP
+        <!-- 需求 101：数据融合任务产物为单文件 integrated.tif，按钮分流为「下载任务 TIFF」 -->
+        <el-button v-if="detail.zip || detail.status === 'done'" type="primary" size="small" @click="dlTask(detail)">
+          {{ detail.type === 'integrate' ? '下载任务 TIFF' : '下载任务 ZIP' }}
         </el-button>
       </template>
     </el-dialog>
@@ -183,8 +187,20 @@ async function showDetail(id) {
   }
 }
 
-function dlZip(id) {
-  window.open(taskZipUrl(id))
+// 需求 101：数据融合任务产物为单文件 integrated.tif（上游 zip 端点对其不适用），
+// 下载按钮按类型分流：integrate → task/file 下载 integrated.tif，其余 → zip
+function dlTask(task) {
+  const id = task.task_id
+  if (task.type === 'integrate') {
+    const a = document.createElement('a')
+    a.href = taskFileUrl(id, 'integrated.tif')
+    a.download = 'integrated.tif'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+  } else {
+    window.open(taskZipUrl(id))
+  }
 }
 
 // ---- 需求 19：任务产物 TIF 出图预览 ----
