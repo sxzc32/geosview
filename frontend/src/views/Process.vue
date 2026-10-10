@@ -5,13 +5,37 @@
       title="几何处理算子集：边界抽稀（降数据量 / 前端渲染提速）、密化插点、提取边界（面转线）、精确交集、多边形三角化、提取唯一顶点、骨架线（Medial Axis，可用于面状道路 / 河流中心线提取）。输入带 Z 时结果保持维度。"
     />
     <el-form label-width="120px" size="default">
+      <!-- 需求 74：矢量数据下拉改列表（空间判断同款）：行首单选圈或点行选定回填输入几何，行内「预览」弹窗 -->
       <el-form-item label="输入几何">
-        <el-select v-model="selFeat" filterable clearable placeholder="从矢量数据选择…"
-                   style="width: 260px; margin-right: 10px" @change="w => (wktIn = w || '')">
-          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-        </el-select>
-        <span class="hint">当前 {{ countPts(wktIn) }} 个顶点</span>
+        <div style="width: 100%">
+          <el-table :data="FA.rows" v-loading="FA.loading" size="small" style="width: 100%"
+                    highlight-current-row @row-click="FA.choose">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="FA.sel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination background layout="prev, pager, next, total" :total="FA.total"
+                         :page-size="FA.pageSize" :current-page="FA.page"
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="FA.onPage" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「输入几何」输入框</div>
+        </div>
+        <span class="hint" style="margin-top: 8px">当前 {{ countPts(wktIn) }} 个顶点</span>
         <el-input v-model="wktIn" type="textarea" :rows="4" class="mono" style="margin-top: 8px"
                   placeholder="POLYGON / LINESTRING / POINT …（2D 或带 Z）" />
       </el-form-item>
@@ -47,11 +71,35 @@
       <!-- intersection_precise -->
       <template v-else-if="op === 'intersection_precise'">
         <el-form-item label="第二几何">
-          <el-select v-model="selFeat2" filterable clearable placeholder="从矢量数据选择…"
-                     style="width: 260px; margin-right: 10px" @change="w => (wkt2 = w || '')">
-            <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                       :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-          </el-select>
+          <!-- 需求 74：同款矢量列表，回填第二几何输入框 -->
+          <div style="width: 100%">
+            <el-table :data="FB.rows" v-loading="FB.loading" size="small" style="width: 100%"
+                      highlight-current-row @row-click="FB.choose">
+              <el-table-column width="44" align="center">
+                <template #default="{ row }">
+                  <el-radio v-model="FB.sel" :value="row.id"><span></span></el-radio>
+                </template>
+              </el-table-column>
+              <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+              <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+              </el-table-column>
+              <el-table-column label="类型" width="120">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="76">
+                <template #default="{ row }">
+                  <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <el-pagination background layout="prev, pager, next, total" :total="FB.total"
+                           :page-size="FB.pageSize" :current-page="FB.page"
+                           style="margin-top: 6px; justify-content: flex-end" @current-change="FB.onPage" />
+            <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「第二几何」输入框</div>
+          </div>
           <el-input v-model="wkt2" type="textarea" :rows="3" class="mono" style="margin-top: 8px"
                     placeholder="参与精确交集的另一几何 WKT" />
         </el-form-item>
@@ -84,11 +132,15 @@
       <MapPreview :wkt-a="wktIn" :wkt-r="wktOut" :height="320" tab-name="process"
                   legend-a="输入几何" legend-r="处理结果" />
     </template>
+    <!-- 需求 74：矢量数据行内「预览」弹窗（带底图，默认 9 级，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" tab-name="process" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
 import { parseWKT, forEachPoint } from '../wkt'
@@ -132,11 +184,57 @@ const HINTS = {
 }
 
 const wktIn = ref('')
-const selFeat = ref('')
-const selFeat2 = ref('')
 const wkt2 = ref('')
-const feats = ref([])
 const op = ref('simplify')
+
+/* ---- 矢量数据列表（需求 74，空间判断同款）：行首单选圈或点行选定回填目标输入框，
+ *      行内「预览」弹窗；A=输入几何，B=第二几何（intersection_precise） ---- */
+const WKT_TYPES = 'POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION'
+const wktType = wkt => (String(wkt || '').match(new RegExp(`^\\s*(${WKT_TYPES})`, 'i')) || ['', '-'])[1].toUpperCase()
+const typeTag = wkt => {
+  const t = wktType(wkt)
+  return t.startsWith('POLYGON') || t === 'GEOMETRYCOLLECTION' ? 'success'
+    : t.startsWith('LINE') ? 'warning' : t.startsWith('POINT') ? 'primary' : 'info'
+}
+
+function useFeatList(target, label) {
+  const state = reactive({
+    rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+    sel: '',
+    async load() {
+      state.loading = true
+      try {
+        const data = await featureApi.list({ limit: state.pageSize, offset: (state.page - 1) * state.pageSize })
+        state.rows = data.features || []
+        state.total = data.total || 0
+      } catch (e) { state.rows = []; state.total = 0 }
+      finally { state.loading = false }
+    },
+    onPage(p) { state.page = p; state.load() },
+    choose(row) {
+      if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+      state.sel = row.id
+    }
+  })
+  watch(() => state.sel, id => {
+    if (id === '') return
+    const row = state.rows.find(r => r.id === id)
+    if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+    target.value = row.wkt
+    ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入${label}`)
+  })
+  return state
+}
+const FA = useFeatList(wktIn, '「输入几何」')
+const FB = useFeatList(wkt2, '「第二几何」')
+
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
 const tol = ref(0)
 const topo = ref(true)
 const edges = ref(false)
@@ -189,7 +287,7 @@ function fillSample(kind) {
 function useResult() {
   wktIn.value = wktOut.value
   wktOut.value = ''
-  selFeat.value = ''
+  FA.sel = '' // 需求 74：结果作为新输入后清除列表选中状态
 }
 
 async function run() {
@@ -230,13 +328,8 @@ async function copy(text) {
   }
 }
 
-async function loadFeats() {
-  try {
-    const data = await featureApi.list({ limit: 200 })
-    feats.value = data.features || []
-  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
-}
-onMounted(loadFeats)
+// 需求 74：矢量数据列表在挂载时按 A/B 各自分页拉取
+onMounted(() => { FA.load(); FB.load() })
 </script>
 
 <style scoped>
