@@ -218,7 +218,7 @@ def _geom_length_2d(node):
 
 def _geom_length_3d(node):
     total = 0.0
-    for seq in list(_lines(node)) + list(_rings(node)):
+    for seq in _lines(node):  # 仅线——与上游 length_3d 语义一致（面/点报「需线类型」）
         for a, b in zip(seq[:-1], seq[1:]):
             h = _seg_dist_2d(a[0], a[1], b[0], b[1])
             dz = (b[2] if len(b) > 2 else 0.0) - (a[2] if len(a) > 2 else 0.0)
@@ -366,6 +366,75 @@ def _discrete_frechet(sa, sb, with_z):
     return ca[n - 1][m - 1]
 
 
+# ---------- 平面相交判定（拓扑与坐标系无关，用于距离归零） ----------
+
+_EPS = 1e-12
+
+
+def _cross3(o, a, b):
+    return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+
+def _on_seg(p, a, b):
+    """点 p 是否落在线段 ab 上（含端点，容差按经纬度 ~1e-9 度 ≈ 0.1mm）。"""
+    return (min(a[0], b[0]) - _EPS <= p[0] <= max(a[0], b[0]) + _EPS and
+            min(a[1], b[1]) - _EPS <= p[1] <= max(a[1], b[1]) + _EPS and
+            abs(_cross3(a, b, p)) <= 1e-9)
+
+
+def _segs_intersect(p1, p2, p3, p4):
+    d1 = _cross3(p3, p4, p1)
+    d2 = _cross3(p3, p4, p2)
+    d3 = _cross3(p1, p2, p3)
+    d4 = _cross3(p1, p2, p4)
+    if ((d1 > _EPS and d2 < -_EPS) or (d1 < -_EPS and d2 > _EPS)) and \
+       ((d3 > _EPS and d4 < -_EPS) or (d3 < -_EPS and d4 > _EPS)):
+        return True
+    return (_on_seg(p1, p3, p4) or _on_seg(p2, p3, p4) or
+            _on_seg(p3, p1, p2) or _on_seg(p4, p1, p2))
+
+
+def _point_in_ring(x, y, ring):
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _point_in_polygons(pt, node):
+    for poly in _polygons(node):
+        if (_point_in_ring(pt[0], pt[1], poly[0]) and
+                not any(_point_in_ring(pt[0], pt[1], h) for h in poly[1:])):
+            return True
+    return False
+
+
+def _geoms_intersect(a, b):
+    """平面相交判定：边界线段相交（含接触）或一方顶点落入另一方多边形内。"""
+    def segs(node):
+        s = _segments(node)
+        if s:
+            return s
+        return [(p[0], p[1], 0.0, p[0], p[1], 0.0) for p in _iter_points(node)]
+    sa, sb = segs(a), segs(b)
+    for A in sa:
+        for B in sb:
+            if _segs_intersect(A[:2], A[3:5], B[:2], B[3:5]):
+                return True
+    for p in _iter_points(a):
+        if _point_in_polygons(p, b):
+            return True
+    for p in _iter_points(b):
+        if _point_in_polygons(p, a):
+            return True
+    return False
+
+
 def try_metric_local(payload):
     """量值类算子经纬度输入时本地测地计算；否则返回 None 走上游。"""
     if not HAVE_PYPROJ:
@@ -388,16 +457,24 @@ def try_metric_local(payload):
     if op in ("length", "perimeter"):
         return {"ok": 1, "op": op, "value": _geom_length_2d(a)}
     if op == "length_3d":
+        if not any(True for _ in _lines(a)):
+            return None  # 上游对非线类型报「需线类型」，保持语义一致
         return {"ok": 1, "op": op, "value": _geom_length_3d(a)}
     if op in ("distance", "distance_3d"):
         with_z = op.endswith("3d") and _has_z(a) and _has_z(b)
         pa, pb = _sample_pts(a), _sample_pts(b)
         best, _, _ = _min_pair_dist(pa, pb, with_z)
+        # 语义对齐 GEOS：相交（含包含/接触）的 2D 距离为 0——
+        # 边界采样在交点附近会残留米级残差，须显式归零
+        if op == "distance" and _geoms_intersect(a, b):
+            best = 0.0
         return {"ok": 1, "op": op, "value": best}
     if op in ("distance_nearest", "distance_nearest_3d"):
         with_z = op.endswith("3d") and _has_z(a) and _has_z(b)
         pa, pb = _sample_pts(a), _sample_pts(b)
         best, i, j = _min_pair_dist(pa, pb, with_z)
+        if op == "distance_nearest" and _geoms_intersect(a, b):
+            best = 0.0  # 同上：相交距离为 0，最近点取交点附近的采样对
         p1, p2 = pa[i], pb[j]
         nearest = {"x1": p1[0], "y1": p1[1], "x2": p2[0], "y2": p2[1]}
         if with_z:
