@@ -63,11 +63,13 @@
         <div class="pager">
           <el-pagination
             v-model:current-page="page"
-            :page-size="pageSize"
+            v-model:page-size="pageSize"
+            :page-sizes="[50, 100, 200, 500]"
             :total="total"
-            layout="total, prev, pager, next"
+            layout="total, sizes, prev, pager, next"
             background
-            @current-change="load"
+            @current-change="onPage"
+            @size-change="reload"
           />
         </div>
       </el-col>
@@ -117,7 +119,9 @@ const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = 50
+const pageSize = ref(50)
+// 空间关系查询结果（全量）：翻页时本地切片，避免重新拉常规列表覆盖查询结果
+const queryFeatures = ref(null)
 const selected = ref(null)
 
 /** 需求 48：行内「预览」→ 弹窗预览当前对象几何（带底图） */
@@ -153,10 +157,26 @@ const typeTag = wkt => {
        : t.startsWith('LINE') ? 'primary' : 'info'
 }
 
+function onPage() {
+  // 空间关系查询模式下翻页：对查询结果本地切片
+  if (queryFeatures.value) {
+    const start = (page.value - 1) * pageSize.value
+    rows.value = queryFeatures.value.slice(start, start + pageSize.value)
+  } else {
+    load()
+  }
+}
+
+function reload() {
+  page.value = 1
+  onPage()
+}
+
 async function load() {
   loading.value = true
+  queryFeatures.value = null
   try {
-    const params = { limit: pageSize, offset: (page.value - 1) * pageSize }
+    const params = { limit: pageSize.value, offset: (page.value - 1) * pageSize.value }
     if (filter.fclass.trim()) params.fclass = filter.fclass.trim()
     if (filter.q.trim()) params.q = filter.q.trim()
     const res = await featureApi.list(params)
@@ -188,9 +208,10 @@ async function runQuery() {
     if (queryForm.fclass.trim()) body.fclass = queryForm.fclass.trim()
     const res = await featureApi.query(body)
     queryResult.value = res
-    rows.value = res.features || []
+    queryFeatures.value = res.features || []
     total.value = res.total || 0
     page.value = 1
+    rows.value = queryFeatures.value.slice(0, pageSize.value)
     ElMessage.success(`空间关系查询命中 ${res.total || 0} 条（结果已填入列表）`)
   } catch (e) {
     ElMessage.error(e.message)
