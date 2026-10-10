@@ -5,12 +5,38 @@
       title="对地理空间数据库（geos_features）做几何查询：构建查询几何（地图手绘 / 圆选 / 矩形 / 粘贴 WKT / 矢量选择），选择空间关系后执行；命中要素列表展示并在地图高亮，点击要素可互相定位。圆选按 WGS84 经纬度换算（1° 纬度 ≈ 111320 m）。"
     />
     <el-form label-width="110px" size="default">
+      <!-- 需求 73：矢量数据下拉改列表（空间判断同款）：行首单选圈或点行选定回填查询几何，行内「预览」弹窗 -->
+      <el-form-item label="矢量数据">
+        <div style="width: 100%">
+          <el-table :data="FEAT.rows" v-loading="FEAT.loading" size="small" style="width: 100%"
+                    highlight-current-row @row-click="FEAT.choose">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="FEAT.sel" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="typeTag(row.wkt)">{{ typeOf(row.wkt) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination background layout="prev, pager, next, total" :total="FEAT.total"
+                         :page-size="FEAT.pageSize" :current-page="FEAT.page"
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="FEAT.onPage" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，内容填入「查询几何」输入框</div>
+        </div>
+      </el-form-item>
       <el-form-item label="查询几何">
-        <el-select v-model="selFeat" filterable clearable placeholder="从矢量数据选择…"
-                   style="width: 260px; margin-right: 10px" @change="w => (queryWkt = w || '')">
-          <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                     :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-        </el-select>
         <el-input v-model="queryWkt" type="textarea" :rows="3" class="mono"
                   placeholder="POLYGON ((…)) / POINT (…) / LINESTRING (…)，可直接在下方地图手绘生成" />
       </el-form-item>
@@ -80,16 +106,57 @@
       :selected-id="selectedId" :height="420" tab-name="geoquery"
       @created="onDrawn" @select="id => (selectedId = id)"
     />
+
+    <!-- 需求 73：矢量数据行内「预览」弹窗（带底图，默认 9 级，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" :tab-name="'geoquery'" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
 import MapSketch from './components/MapSketch.vue'
 import MapPreview from './components/MapPreview.vue'
+
+/* ---- 矢量数据列表（需求 73，空间判断同款）：5 条分页，行首单选圈或点行选定回填查询几何 ---- */
+const FEAT = reactive({
+  rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+  sel: '',
+  async load() {
+    FEAT.loading = true
+    try {
+      const data = await featureApi.list({ limit: FEAT.pageSize, offset: (FEAT.page - 1) * FEAT.pageSize })
+      FEAT.rows = data.features || []
+      FEAT.total = data.total || 0
+    } catch (e) { FEAT.rows = []; FEAT.total = 0 }
+    finally { FEAT.loading = false }
+  },
+  onPage(p) { FEAT.page = p; FEAT.load() },
+  choose(row) {
+    if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+    FEAT.sel = row.id
+  }
+})
+watch(() => FEAT.sel, id => {
+  if (id === '') return
+  const row = FEAT.rows.find(r => r.id === id)
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  queryWkt.value = row.wkt
+  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入查询几何`)
+})
+
+/** 需求 73：矢量数据行内「预览」，弹窗 MapPreview 带底图默认 9 级 */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
 
 /** 需求 8：预览叠加（点击「预览」按钮后显示） */
 const showPreview = ref(false)
@@ -113,8 +180,6 @@ const RELATIONS = [
 const f9 = v => Number(v.toFixed(9))
 
 const queryWkt = ref('')
-const selFeat = ref('')
-const feats = ref([])
 const relation = ref('intersects')
 const fclass = ref('')
 const circ = ref({ x: 116.32, y: 39.91, r: 500 })
@@ -154,7 +219,7 @@ function onDrawn(geomGeojson) {
   const w = geomToWkt(geomGeojson)
   if (!w) return ElMessage.warning('绘制的几何无法转为 WKT')
   queryWkt.value = w
-  selFeat.value = ''
+  FEAT.sel = ''
   ElMessage.success('已将绘制几何填入查询几何')
 }
 
@@ -173,7 +238,7 @@ function makeCircle() {
     pts.push(`(${f9(x + dLng * Math.cos(t))} ${f9(y + dLat * Math.sin(t))})`)
   }
   queryWkt.value = `POLYGON (${pts.join(', ')})`
-  selFeat.value = ''
+  FEAT.sel = ''
 }
 
 /* 矩形助手 */
@@ -186,7 +251,7 @@ function makeRect() {
     return ElMessage.warning('矩形范围无效（要求 minx < maxx、miny < maxy）')
   }
   queryWkt.value = `POLYGON ((${f9(minx)} ${f9(miny)}, ${f9(maxx)} ${f9(miny)}, ${f9(maxx)} ${f9(maxy)}, ${f9(minx)} ${f9(maxy)}, ${f9(minx)} ${f9(miny)}))`
-  selFeat.value = ''
+  FEAT.sel = ''
 }
 
 async function run() {
@@ -214,13 +279,7 @@ function clearResults() {
   searched.value = false
 }
 
-async function loadFeats() {
-  try {
-    const data = await featureApi.list({ limit: 200 })
-    feats.value = data.features || []
-  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
-}
-onMounted(loadFeats)
+onMounted(() => FEAT.load())
 </script>
 
 <style scoped>
