@@ -2,7 +2,7 @@
   <el-card shadow="never">
     <el-alert
       type="info" :closable="false" show-icon style="margin-bottom: 14px"
-      title="由上游 GEOS 仿射算子计算：支持点/线/面/集合递归变换，输入带 Z 时输出保持 3D 维度。旋转正角度为逆时针；缩放可指定中心（按等效矩阵换算）。"
+      title="由上游 GEOS 仿射算子计算：支持点/线/面/集合递归变换，输入带 Z 时输出保持 3D 维度。旋转正角度为逆时针；缩放/旋转缺省绕输入几何自身中心（可勾选绕指定中心）。"
     />
     <el-form label-width="120px" size="default">
       <!-- 需求 72：矢量数据下拉改列表（空间判断同款）：行首单选圈或点行选定回填输入框，行内「预览」弹窗 -->
@@ -89,7 +89,7 @@
           <el-input-number v-model="p.cx" :controls="false" :disabled="!useCenter" style="width: 130px" />
           <span class="hint" style="margin: 0 8px">cy</span>
           <el-input-number v-model="p.cy" :controls="false" :disabled="!useCenter" style="width: 130px" />
-          <span class="hint" style="margin-left: 10px">缺省绕原点 (0, 0)</span>
+          <span class="hint" style="margin-left: 10px">勾选后绕指定中心；缺省绕几何自身中心</span>
         </el-form-item>
       </template>
 
@@ -150,6 +150,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { geosApi, featureApi } from '../api'
+import { parseWKT, bboxOf } from '../wkt'
 import MapPreview from './components/MapPreview.vue'
 
 /* ---- 矢量数据列表（需求 72，空间判断同款）：5 条分页，行首单选圈或点行选定回填输入框 ---- */
@@ -211,8 +212,8 @@ const DEFAULTS = {
 
 const HINTS = {
   translate: '几何按 (dx, dy) 整体平移',
-  scale: 'sx/sy 分别为 X/Y 方向缩放因子；勾选后绕指定中心缩放',
-  rotate: '绕原点或指定中心旋转，单位为度',
+  scale: 'sx/sy 分别为 X/Y 方向缩放因子；缺省绕几何自身中心，勾选后绕指定中心',
+  rotate: '缺省绕几何自身中心旋转（勾选后绕指定中心），单位为度，正角度逆时针',
   affine: '通用 2D 仿射矩阵，缺省为单位阵'
 }
 
@@ -239,26 +240,32 @@ function fillSample(kind) {
 
 const n = v => (Number.isFinite(v) ? v : 0)
 
+/** 需求 100：输入几何的包围盒中心 [cx, cy]——缩放/旋转缺省绕它，保证结果与输入重叠居中可见 */
+function geomCenter(wkt) {
+  const parsed = parseWKT(wkt)
+  const b = parsed ? bboxOf(parsed) : null // [ymin, xmin, ymax, xmax]
+  if (!b) return [0, 0]
+  return [(b[1] + b[3]) / 2, (b[0] + b[2]) / 2]
+}
+
 function buildPayload(wkt) {
   if (mode.value === 'translate') {
     return { op: 'translate', wkt, dx: n(p.value.dx), dy: n(p.value.dy) }
   }
   if (mode.value === 'scale') {
-    if (useCenter.value) {
-      // 绕中心缩放换算为等效仿射矩阵：x′ = cx + sx·(x−cx)
-      const sx = n(p.value.sx), sy = n(p.value.sy)
-      const cx = n(p.value.cx), cy = n(p.value.cy)
-      return { op: 'affine', wkt, a: sx, b: 0, d: 0, e: sy,
-               xoff: cx * (1 - sx), yoff: cy * (1 - sy) }
-    }
-    return { op: 'scale', wkt, sx: n(p.value.sx), sy: n(p.value.sy) }
+    // 需求 100：缺省绕输入几何自身中心缩放；勾选后绕指定中心。
+    // 均换算为等效仿射矩阵：x′ = cx + sx·(x−cx) = sx·x + cx·(1−sx)
+    const sx = n(p.value.sx), sy = n(p.value.sy)
+    const [cx, cy] = useCenter.value ? [n(p.value.cx), n(p.value.cy)] : geomCenter(wkt)
+    return { op: 'affine', wkt, a: sx, b: 0, d: 0, e: sy,
+             xoff: cx * (1 - sx), yoff: cy * (1 - sy) }
   }
   if (mode.value === 'rotate') {
+    // 需求 100：缺省绕输入几何自身中心旋转（原绕原点会导致结果跑出视野不可见）
     const payload = { op: 'rotate', wkt, angle: n(p.value.angle) }
-    if (useCenter.value) {
-      payload.cx = n(p.value.cx)
-      payload.cy = n(p.value.cy)
-    }
+    const [cx, cy] = useCenter.value ? [n(p.value.cx), n(p.value.cy)] : geomCenter(wkt)
+    payload.cx = cx
+    payload.cy = cy
     return payload
   }
   return { op: 'affine', wkt, a: n(p.value.a), b: n(p.value.b), d: n(p.value.d),
