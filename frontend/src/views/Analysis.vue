@@ -8,11 +8,17 @@
       <!-- ============ 几何形态 ============ -->
       <el-tab-pane label="几何形态" name="shape" lazy>
         <el-form label-width="120px" size="default">
-          <!-- 需求 54：矢量数据改列表 + 5 条分页，点行/「选用」回填输入几何 -->
+          <!-- 需求 54/70：矢量数据列表 + 5 条分页，行首单选圈或点行选定回填输入几何，行内「预览」弹窗 -->
           <el-form-item label="矢量数据">
             <div style="width: 100%">
               <el-table :data="FEAT.rows" v-loading="FEAT.loading" size="small" style="width: 100%"
                         highlight-current-row @row-click="FEAT.choose">
+                <!-- 需求 70：行首单选空心圆，风格同「空间判断」列表 -->
+                <el-table-column width="44" align="center">
+                  <template #default="{ row }">
+                    <el-radio v-model="FEAT.sel" :value="row.id"><span></span></el-radio>
+                  </template>
+                </el-table-column>
                 <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
                 <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
                   <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
@@ -24,14 +30,14 @@
                 </el-table-column>
                 <el-table-column label="操作" width="76">
                   <template #default="{ row }">
-                    <el-button text type="primary" size="small" @click.stop="FEAT.choose(row)">选用</el-button>
+                    <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
                   </template>
                 </el-table-column>
               </el-table>
               <el-pagination background layout="prev, pager, next, total" :total="FEAT.total"
                              :page-size="FEAT.pageSize" :current-page="FEAT.page"
-                             style="margin-top: 6px" @current-change="FEAT.onPage" />
-              <div class="hint" style="margin-top: 4px">点击行或「选用」将该矢量 WKT 填入下方输入框</div>
+                             style="margin-top: 6px; justify-content: flex-end" @current-change="FEAT.onPage" />
+              <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「输入几何」输入框</div>
             </div>
           </el-form-item>
           <el-form-item label="输入几何">
@@ -239,6 +245,11 @@
         </template>
       </el-tab-pane>
     </el-tabs>
+
+    <!-- 需求 70：矢量数据行内「预览」弹窗（带底图，默认 9 级，仅显示当前对象几何） -->
+    <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
+      <MapPreview :wkt-a="pvDlg.wkt" :height="360" :tab-name="'analysis'" legend-a="矢量几何" />
+    </el-dialog>
   </el-card>
 </template>
 
@@ -385,9 +396,11 @@ function importWktFile({ file }) {
   reader.readAsText(file)
 }
 
-/** 矢量列表分页状态（5 条/页，选用回填 shapeWkt） */
+/** 矢量列表分页状态（需求 54/70，5 条/页）：行首单选圈（sel）或点行选定，
+ *  watch(sel) 收敛统一回填 shapeWkt——行点击与 radio v-model 双路径都改 sel，任一路径失效有另一条兜底 */
 const FEAT = reactive({
   rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+  sel: '',
   async load() {
     FEAT.loading = true
     try {
@@ -400,10 +413,25 @@ const FEAT = reactive({
   onPage(p) { FEAT.page = p; FEAT.load() },
   choose(row) {
     if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
-    shapeWkt.value = row.wkt
-    ElMessage.success(`已将「${row.name || '#' + row.id}」填入输入几何`)
+    FEAT.sel = row.id
   }
 })
+watch(() => FEAT.sel, id => {
+  if (id === '') return
+  const row = FEAT.rows.find(r => r.id === id)
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  shapeWkt.value = row.wkt
+  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入输入几何`)
+})
+
+/** 需求 70：矢量数据行内「预览」，弹窗 MapPreview 带底图默认 9 级 */
+const pvDlg = reactive({ visible: false, title: '', wkt: '' })
+function previewFeat(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
+  pvDlg.wkt = row.wkt
+  pvDlg.visible = true
+}
 
 async function runShape(op, params) {
   if (!shapeWkt.value.trim()) return ElMessage.warning('请先输入几何（或点示例）')
