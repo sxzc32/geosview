@@ -14,6 +14,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from .config import load_server_config
+from .geometry_metric import try_metric_local
 
 logger = logging.getLogger("geosview.judge")
 
@@ -41,6 +42,12 @@ _OPS.update({
     "hausdorff": "hausdorff",
     "frechet": "frechet",
 })
+
+
+# 距离类聚合键 -> 上游算子名（全部属于 geometry_metric.METRIC_OPS，可本地测地）
+_DIST_OPS = [("distance", "distance"), ("distance_3d", "distance_3d"),
+             ("nearest", "distance_nearest"), ("nearest_3d", "distance_nearest_3d"),
+             ("hausdorff", "hausdorff"), ("frechet", "frechet")]
 
 
 async def _geom_op(op, a, b):
@@ -79,6 +86,16 @@ async def judge(body: dict):
     raw = dict(zip(
         _OPS.keys(),
         await asyncio.gather(*(_geom_op(op, a, b) for op in _OPS.values()))))
+
+    # 需求 93：经纬度输入时距离类算子本地测地（米），覆盖上游平面"度"值；
+    # 投影坐标输入 try_metric_local 返回 None，保持上游平面结果原样
+    for key, op in _DIST_OPS:
+        try:
+            loc = try_metric_local({"op": op, "wkt": a, "wkt2": b})
+        except Exception:
+            loc = None
+        if loc is not None:
+            raw[key] = loc
 
     # intersects 对任意两几何都应可判：以其失败原因区分"上游不可达"与"WKT 非法"
     base = raw["intersects"]
