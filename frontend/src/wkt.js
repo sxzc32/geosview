@@ -85,7 +85,14 @@ export function forEachPoint(parsed, cb) {
   const walk = c => {
     if (!c) return
     if (typeof c[0] === 'number') return cb(c) === false ? false : undefined
-    for (const sub of c) { if (walk(sub) === false) return false }
+    for (const sub of c) {
+      // 需求 80：GEOMETRYCOLLECTION 子项是 { type, dim, coordinates } 对象，递归其 coordinates
+      if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+        if (walk(sub.coordinates) === false) return false
+        continue
+      }
+      if (walk(sub) === false) return false
+    }
   }
   walk(parsed.coordinates)
 }
