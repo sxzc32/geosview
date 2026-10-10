@@ -32,8 +32,8 @@ const props = defineProps({
   legendR: { type: String, default: '结果' },
   /** 所属页签名（隐藏时容器为 0，切回后需 invalidateSize） */
   tabName: { type: String, default: '' },
-  /** 需求 31：默认底图缩放级别（>0 时以几何中心定位并固定该级别，不自动 fitBounds） */
-  defaultZoom: { type: Number, default: 0 }
+  /** 需求 31/65：默认底图缩放级别（>0 时以几何中心定位并固定该级别，不自动 fitBounds；所有预览默认 9 级） */
+  defaultZoom: { type: Number, default: 9 }
 })
 
 const mapEl = ref(null)
@@ -133,7 +133,7 @@ watch(() => [props.wktA, props.wktB, props.wktR], render)
 watch(() => props.layers, render, { deep: true })
 
 onMounted(() => {
-  map = L.map(mapEl.value, { center: [39.95, 116.05], zoom: 10 })
+  map = L.map(mapEl.value, { center: [39.95, 116.05], zoom: 9 })
   tileLayer = L.tileLayer(TILES_DEFAULT, TILE_OPTS).addTo(map)
   layerGroup = L.layerGroup().addTo(map)
   render()

@@ -96,6 +96,8 @@ configApi.get().then(c => {
 
 // 空域图层（/api/airspace，etc/svr.cfg airspace_file 配置的 GeoJSON）：
 // 模块级缓存一次拉取；文件缺失/非法时后端返回空集，不叠加不报错
+// 需求 65：所有预览地图默认 9 级
+const DEFAULT_ZOOM = 9
 let airspacePromise = null
 let airspaceFc = null
 function loadAirspace() {
@@ -151,12 +153,18 @@ function render() {
   }
   group.addTo(layerGroup)
   if (selLayer && selLayer.getBounds().isValid()) {
-    // 有目标要素时视野聚焦它（pad 大一些，周边上下文要素也能露出）
-    map.fitBounds(selLayer.getBounds().pad(0.35))
+    // 需求 65：预览默认 9 级——以几何中心定位并固定级别，不自动 fitBounds
+    // （点类型零尺寸包围盒走 fitBounds 会放大到最大级别，导致预览级别不对）
+    const c = selLayer.getBounds().getCenter()
+    map.setView([c.lat, c.lng], DEFAULT_ZOOM)
   } else {
     const b = group.getBounds()
-    if (b && b.isValid()) map.fitBounds(b.pad(0.15))
-    else map.setView([30, 110], 4)
+    if (b && b.isValid()) {
+      const c = b.getCenter()
+      map.setView([c.lat, c.lng], DEFAULT_ZOOM)
+    } else {
+      map.setView([30, 110], DEFAULT_ZOOM)
+    }
   }
   // 空域图层只叠加不参与视野自适应（避免远处样例空域把视野拉跑）
   if (airspaceFc) {
