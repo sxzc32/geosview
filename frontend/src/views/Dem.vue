@@ -27,11 +27,13 @@
           <el-table-column label="修改时间" width="160">
             <template #default="{ row }">{{ fmtTime(row.updated_at) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="170" class-name="op-col">
+          <!-- 需求 98：删除按钮恢复（需求 66 曾移除），操作列四按钮并加宽 -->
+          <el-table-column label="操作" width="216" class-name="op-col">
             <template #default="{ row }">
               <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
               <el-button text type="warning" size="small" @click="doDownload(row.name)">下载</el-button>
               <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
+              <el-button text type="danger" size="small" @click="doDelete(row.name)">删除</el-button>
             </template>
           </el-table-column>
           <template #empty>
@@ -150,6 +152,27 @@ async function doRename(oldName) {
     await loadList()
   } catch (e) {
     if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message)
+  }
+}
+
+/** 需求 98：删除 DEM 文件（确认弹窗防误删；后端 DELETE /api/dem/{name}） */
+async function doDelete(name) {
+  try {
+    await ElMessageBox.confirm(`确认删除 DEM 文件「${name}」？删除后不可恢复。`, '删除确认', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      confirmButtonClass: 'el-button--danger'
+    })
+  } catch {
+    return
+  }
+  try {
+    await demApi.remove(name)
+    ElMessage.success(`已删除 ${name}`)
+    await loadList()
+  } catch (e) {
+    ElMessage.error(e.message)
   }
 }
 
