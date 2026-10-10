@@ -70,8 +70,8 @@
         <el-input v-model="fclass" clearable style="width: 200px" placeholder="可选，如 fence / station" />
         <el-button type="primary" :loading="loading" style="margin-left: 12px" @click="run">执行查询</el-button>
         <el-button @click="clearResults">清空结果</el-button>
-          <!-- 需求 45：预览按钮带开关功能，点击展开/收起预览叠加 -->
-          <el-button class="btn-3d" @click="showPreview = !showPreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
+          <!-- 需求 82：预览按钮开关（参照几何处理）：展开时平滑滚动到预览区，避免新内容落在视口外像"没反应" -->
+          <el-button class="btn-3d" @click="togglePreview">{{ showPreview ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
     </el-form>
 
@@ -93,12 +93,13 @@
     </template>
 
     <!-- 需求 8：点击「预览」后在下方显示查询几何与命中要素的叠加 -->
-    <template v-if="showPreview">
+    <div v-if="showPreview" ref="pvBlock">
       <el-divider content-position="left">预览叠加（蓝 = 查询几何，绿 = 命中要素）</el-divider>
-      <MapPreview :wkt-a="queryWkt" :layers="previewLayers" :height="360"
+      <!-- 需求 82：展开状态下执行查询后 epoch 递增强制重挂载，确保叠加始终最新 -->
+      <MapPreview :key="pvEpoch" :wkt-a="queryWkt" :layers="previewLayers" :height="360"
                   tab-name="geoquery-preview" legend-a="查询几何" />
       <div v-if="!rows.length" class="hint" style="margin-top: 6px">暂无命中要素，仅显示查询几何；执行查询后此处叠加命中要素</div>
-    </template>
+    </div>
 
     <el-divider content-position="left">地图（左上角工具手绘 → 自动填入查询几何；蓝 = 命中要素，点击可选中）</el-divider>
     <MapSketch
@@ -115,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import { parseWKT, toGeojson, geomToWkt } from '../wkt'
@@ -158,8 +159,17 @@ function previewFeat(row) {
   pvDlg.visible = true
 }
 
-/** 需求 8：预览叠加（点击「预览」按钮后显示） */
+/** 需求 8/82：预览叠加开关——展开时滚动定位到预览区（页面较长，否则新内容在视口外像没反应） */
 const showPreview = ref(false)
+const pvEpoch = ref(0)
+const pvBlock = ref(null)
+function togglePreview() {
+  showPreview.value = !showPreview.value
+  if (showPreview.value) nextTick(() => {
+    const el = pvBlock.value
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 const previewLayers = computed(() =>
   rows.value.map(r => ({ wkt: r.wkt, color: '#18a058', weight: 2.5, fillOpacity: 0.12 }))
 )
@@ -265,6 +275,7 @@ async function run() {
     rows.value = res.features || []
     selectedId.value = null
     searched.value = true
+    if (showPreview.value) pvEpoch.value++ // 需求 82：预览展开时强制重挂载，叠加始终最新
     ElMessage.success(`查询完成，命中 ${rows.value.length} 条`)
   } catch (e) {
     ElMessage.error(e.message)
