@@ -14,8 +14,8 @@
           <span class="hint">支持 tif / tiff / asc / hgt / img</span>
         </div>
         <el-table :data="pagedDems" v-loading="loadingList" size="small" border max-height="640">
-          <!-- 需求 78：文件名前加 ID 列（序号，分页下跨页连续编号） -->
-          <el-table-column type="index" label="ID" width="64" align="center" :index="idx => (page - 1) * pageSize + idx + 1" />
+          <!-- 需求 78/88：文件名前加 ID 列（序号）；列表按 ID 倒序展示，跨页连续递减编号 -->
+          <el-table-column type="index" label="ID" width="64" align="center" :index="idx => dems.length - (page - 1) * pageSize - idx" />
           <el-table-column prop="name" label="文件名" show-overflow-tooltip />
           <el-table-column label="大小" width="120">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
@@ -76,7 +76,8 @@ async function loadList() {
   loadingList.value = true
   try {
     const data = await demApi.list()
-    dems.value = data.dems || []
+    // 需求 88：列表按 ID 倒序展示（反转后 ID 大的排前面，ID 列经 index 倒推编号）
+    dems.value = (data.dems || []).slice().reverse()
     // 数据变少（删除/重命名）时收拢页码，避免落在空页
     const maxPage = Math.max(1, Math.ceil(dems.value.length / pageSize.value))
     if (page.value > maxPage) page.value = maxPage
