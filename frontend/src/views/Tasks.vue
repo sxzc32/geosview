@@ -6,7 +6,7 @@
       <span class="hint">每 3 秒轮询上游任务列表</span>
     </div>
 
-    <el-table :data="tasks" v-loading="loading" size="small" border>
+    <el-table :data="pagedTasks" v-loading="loading" size="small" border>
       <el-table-column label="任务 ID" width="300">
         <template #default="{ row }">
           <el-tooltip :content="row.task_id" placement="top">
@@ -37,6 +37,17 @@
         <el-empty description="暂无任务" :image-size="60" />
       </template>
     </el-table>
+    <!-- 需求 77：历史任务列表分页（轮询全量取回，前端切片；页码按数据量收拢防空页） -->
+    <div class="pager">
+      <el-pagination
+        v-model:current-page="page"
+        v-model:page-size="pageSize"
+        :page-sizes="[10, 20, 50, 100]"
+        :total="tasks.length"
+        layout="total, sizes, prev, pager, next"
+        background
+      />
+    </div>
 
     <el-dialog v-model="detailVisible" :title="`任务详情 ${detail.task_id || ''}`" width="720px">
       <template v-if="detail.task_id">
@@ -107,6 +118,10 @@ import MapPreview from './components/MapPreview.vue'
 const INTERVAL = 3000
 const tasks = ref([])
 const loading = ref(false)
+// 需求 77：前端分页（轮询全量取回后切片展示）
+const page = ref(1)
+const pageSize = ref(10)
+const pagedTasks = computed(() => tasks.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const auto = ref(true)
 const detailVisible = ref(false)
 const detail = ref({})
@@ -139,6 +154,8 @@ async function load(manual = false) {
   try {
     const data = await geosApi.tasks()
     tasks.value = data.tasks || []
+    const maxPage = Math.max(1, Math.ceil(tasks.value.length / pageSize.value))
+    if (page.value > maxPage) page.value = maxPage
   } catch (e) {
     // 轮询失败静默（服务重启/网络抖动），手动刷新时提示
     if (manual) ElMessage.error(e.message)
@@ -279,6 +296,7 @@ onBeforeUnmount(stopTimer)
 
 <style scoped>
 .toolbar { display: flex; align-items: center; margin-bottom: 12px; }
+.pager { margin-top: 10px; display: flex; justify-content: flex-end; }
 .toolbar .hint { margin-left: 12px; }
 .sec { margin: 16px 0 8px; }
 .files { margin: 0; padding-left: 18px; }
