@@ -18,16 +18,11 @@
           <el-table-column label="大小" width="120">
             <template #default="{ row }">{{ fmtSize(row.size) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="226" class-name="op-col">
+          <el-table-column label="操作" width="170" class-name="op-col">
             <template #default="{ row }">
               <el-button text type="success" size="small" @click="openPreview(row)">预览</el-button>
               <el-button text type="warning" size="small" @click="doDownload(row.name)">下载</el-button>
               <el-button text type="primary" size="small" @click="doRename(row.name)">修改</el-button>
-              <el-popconfirm title="确认删除该 DEM？" @confirm="doDelete(row.name)">
-                <template #reference>
-                  <el-button text type="danger" size="small">删除</el-button>
-                </template>
-              </el-popconfirm>
             </template>
           </el-table-column>
           <template #empty>
@@ -96,16 +91,6 @@ function doDownload(name) {
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
-}
-
-async function doDelete(name) {
-  try {
-    await demApi.remove(name)
-    ElMessage.success(`已删除 ${name}`)
-    await loadList()
-  } catch (e) {
-    ElMessage.error(e.message)
-  }
 }
 
 /** 重命名（U）：扩展名自动保持不变 */
