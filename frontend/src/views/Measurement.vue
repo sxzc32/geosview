@@ -148,7 +148,7 @@
         </el-table-column>
       </el-table>
       <div class="hint" style="margin-top: 6px">
-        长度对线状几何有意义（面为外环+内环周长可看「周长」列）；面积 / 周长面向面状几何；单位为坐标系单位（经纬度时为度）。
+        长度对线状几何有意义（面为外环+内环周长可看「周长」列）；面积 / 周长面向面状几何。经纬度输入按 WGS84 测地计算，单位为米 / 平方米；投影坐标输入按坐标单位（通常为米）。
       </div>
     </template>
 
@@ -281,7 +281,7 @@ function fillSample(kind) {
   if (kind === 'tracks') {
     wktA.value = 'LINESTRING (116.30 39.90, 116.34 39.90)'
     wktB.value = 'LINESTRING (116.30 39.90, 116.32 39.92, 116.34 39.90)'
-    threshold.value = 0.015
+    threshold.value = 2500 // 需求 95：距离类结果为米（需求 93 起），阈值同步改为米制
   } else if (kind === 'pts3d') {
     wktA.value = 'POINT Z (116.30 39.90 100)'
     wktB.value = 'POINT Z (116.32 39.91 130)'

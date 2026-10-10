@@ -287,6 +287,32 @@ def _seq_for_frechet(node, frac):
     return pts
 
 
+def _densify(seq, step_m=20.0, cap=500):
+    """需求 95：按测地弧长密化顶点序列。
+
+    无 densify 参数时默认启用：纯顶点离散 Hausdorff/Fréchet 对稀疏
+    轨迹会显著高估（与上游 GEOS 连续语义不一致，实测差 26%），
+    密化后逼近连续值。step 下限 20m，cap 限制最坏复杂度
+    （Frechet 为 O(n·m) DP）。
+    """
+    if len(seq) < 2:
+        return list(seq)
+    total = sum(_seg_dist_2d(a[0], a[1], b[0], b[1])
+                for a, b in zip(seq[:-1], seq[1:]))
+    step = max(step_m, total / float(cap))
+    out = []
+    for a, b in zip(seq[:-1], seq[1:]):
+        h = _seg_dist_2d(a[0], a[1], b[0], b[1])
+        k = max(1, min(2000, int(h // step)))
+        out.append(a)
+        if k > 1:
+            mid = GEOD.npts(a[0], a[1], b[0], b[1], k - 1)
+            for i, (lo, la) in enumerate(mid):
+                out.append((lo, la, a[2] + (b[2] - a[2]) * (i + 1) / k))
+    out.append(seq[-1])
+    return out
+
+
 def _min_pair_dist(pa, pb, with_z):
     """两组采样点的最小测地距离（含 argmin）。分块计算控制内存。"""
     lonA = np.array([p[0] for p in pa])
@@ -336,34 +362,32 @@ def _directed_hausdorff(pa, pb, with_z):
 
 
 def _discrete_frechet(sa, sb, with_z):
-    """离散 Fréchet 距离（DP，测地度量）。"""
-    cache = {}
-
-    def d(i, j):
-        key = (i, j)
-        if key not in cache:
-            a, b = sa[i], sb[j]
-            h = _seg_dist_2d(a[0], a[1], b[0], b[1])
-            if with_z:
-                h = math.hypot(h, a[2] - b[2])
-            cache[key] = h
-        return cache[key]
-
+    """离散 Fréchet 距离（DP）。距离矩阵用 numpy 批量测地计算，
+    DP 层只做标量 max/min，支持密化后的大序列（≤~500 点/侧）。"""
     n, m = len(sa), len(sb)
-    ca = [[float("inf")] * m for _ in range(n)]
-    for i in range(n):
-        for j in range(m):
-            dij = d(i, j)
-            if i and j:
-                ca[i][j] = max(min(ca[i - 1][j], ca[i][j - 1],
-                                   ca[i - 1][j - 1]), dij)
-            elif i:
-                ca[i][j] = max(ca[i - 1][j], dij)
-            elif j:
-                ca[i][j] = max(ca[i][j - 1], dij)
-            else:
-                ca[i][j] = dij
-    return ca[n - 1][m - 1]
+    lonA = np.array([p[0] for p in sa])
+    latA = np.array([p[1] for p in sa])
+    lonB = np.array([p[0] for p in sb])
+    latB = np.array([p[1] for p in sb])
+    _, _, D = GEOD.inv(
+        np.repeat(lonA, m), np.repeat(latA, m),
+        np.tile(lonB, n), np.tile(latB, n))
+    D = D.reshape(n, m).astype(float)
+    if with_z:
+        zA = np.array([p[2] for p in sa])
+        zB = np.array([p[2] for p in sb])
+        D = np.hypot(D, zA[:, None] - zB[None, :])
+    ca = np.empty((n, m))
+    ca[0, 0] = D[0, 0]
+    for i in range(1, n):
+        ca[i, 0] = max(ca[i - 1, 0], D[i, 0])
+    for j in range(1, m):
+        ca[0, j] = max(ca[0, j - 1], D[0, j])
+    for i in range(1, n):
+        for j in range(1, m):
+            ca[i, j] = max(min(ca[i - 1, j], ca[i, j - 1], ca[i - 1, j - 1]),
+                           D[i, j])
+    return float(ca[n - 1, m - 1])
 
 
 # ---------- 平面相交判定（拓扑与坐标系无关，用于距离归零） ----------
@@ -415,7 +439,18 @@ def _point_in_polygons(pt, node):
 
 
 def _geoms_intersect(a, b):
-    """平面相交判定：边界线段相交（含接触）或一方顶点落入另一方多边形内。"""
+    """平面相交判定：边界线段相交（含接触）或一方顶点落入另一方多边形内。
+    需求 95：先按包围盒粗筛，不相交直接返回 False（稀疏大轨迹的
+    O(n²) 段两两判交可达秒级，包围盒预筛后典型场景近零开销）。"""
+    def bbox(node):
+        xs = [p[0] for p in _iter_points(node)]
+        ys = [p[1] for p in _iter_points(node)]
+        return min(xs), min(ys), max(xs), max(ys)
+    ax0, ay0, ax1, ay1 = bbox(a)
+    bx0, by0, bx1, by1 = bbox(b)
+    if ax1 < bx0 or bx1 < ax0 or ay1 < by0 or by1 < ay0:
+        return False
+
     def segs(node):
         s = _segments(node)
         if s:
@@ -461,8 +496,12 @@ def try_metric_local(payload):
             return None  # 上游对非线类型报「需线类型」，保持语义一致
         return {"ok": 1, "op": op, "value": _geom_length_3d(a)}
     if op in ("distance", "distance_3d"):
-        with_z = op.endswith("3d") and _has_z(a) and _has_z(b)
-        pa, pb = _sample_pts(a), _sample_pts(b)
+        # 需求 95：3D 语义按页面承诺「无 Z 按 0 高程计」（此前一方无 Z 时
+        # 退化为 2D 距离，与声明不符）；_sample_pts 对缺 Z 点已填 0。
+        # 采样上限 800：最小距离对采样密度收敛快，800 足以米级精度，
+        # 且把 2000×2000 的测地反算矩阵压到 ~1/6
+        with_z = op.endswith("3d")
+        pa, pb = _sample_pts(a, cap=800), _sample_pts(b, cap=800)
         best, _, _ = _min_pair_dist(pa, pb, with_z)
         # 语义对齐 GEOS：相交（含包含/接触）的 2D 距离为 0——
         # 边界采样在交点附近会残留米级残差，须显式归零
@@ -470,8 +509,8 @@ def try_metric_local(payload):
             best = 0.0
         return {"ok": 1, "op": op, "value": best}
     if op in ("distance_nearest", "distance_nearest_3d"):
-        with_z = op.endswith("3d") and _has_z(a) and _has_z(b)
-        pa, pb = _sample_pts(a), _sample_pts(b)
+        with_z = op.endswith("3d")
+        pa, pb = _sample_pts(a, cap=800), _sample_pts(b, cap=800)
         best, i, j = _min_pair_dist(pa, pb, with_z)
         if op == "distance_nearest" and _geoms_intersect(a, b):
             best = 0.0  # 同上：相交距离为 0，最近点取交点附近的采样对
@@ -484,7 +523,10 @@ def try_metric_local(payload):
         frac = float(payload.get("densify_fraction") or 0)
         pa = _seq_for_frechet(a, frac)
         pb = _seq_for_frechet(b, frac)
-        with_z = _has_z(a) and _has_z(b)
+        if not frac:
+            # 需求 95：无 densify 参数时默认密化，逼近上游连续语义
+            pa, pb = _densify(pa), _densify(pb)
+        with_z = _has_z(a) or _has_z(b)  # 缺 Z 一方按 0 高程计
         val = max(_directed_hausdorff(pa, pb, with_z),
                   _directed_hausdorff(pb, pa, with_z))
         return {"ok": 1, "op": op, "value": val}
@@ -492,6 +534,8 @@ def try_metric_local(payload):
         frac = float(payload.get("densify") or 0)
         sa = _seq_for_frechet(a, frac)
         sb = _seq_for_frechet(b, frac)
-        with_z = _has_z(a) and _has_z(b)
+        if not frac:
+            sa, sb = _densify(sa), _densify(sb)  # 同上
+        with_z = _has_z(a) or _has_z(b)
         return {"ok": 1, "op": op, "value": _discrete_frechet(sa, sb, with_z)}
     return None
