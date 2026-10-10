@@ -84,10 +84,7 @@
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
         </el-form-item>
-        <!-- 需求 85：地图手绘模式下去掉「地图预览」（手绘地图本身即所见即所得），手动输入模式保留 -->
-        <el-form-item v-if="dlg.form.wkt && dlg.inputMode !== 'draw'" label="地图预览">
-          <MapPreview :wkt-a="dlg.form.wkt" :height="220" :legend="false" />
-        </el-form-item>
+        <!-- 需求 85/86：新建/修改对话框不再显示「地图预览」（手绘所见即所得；手动输入亦去掉） -->
       </el-form>
       <template #footer>
         <el-button @click="dlg.visible = false">取消</el-button>
@@ -102,7 +99,6 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
-import MapPreview from './components/MapPreview.vue'
 import { parseWKT, geomToWkt, toGeojson } from '../wkt'
 
 const loading = ref(false)
