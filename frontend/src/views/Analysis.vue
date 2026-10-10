@@ -440,6 +440,7 @@ async function runShape(op, params) {
   try {
     const res = await geosApi.geometry({ op, wkt: shapeWkt.value.trim(), ...params })
     shapeRes.value = res.result
+    if (/\bEMPTY\b/.test(res.result || '')) ElMessage.warning('结果为空：输入几何可能退化（如共线/重叠点），上游未生成有效图形') // 需求 94
     if (showShapeMap.value) shapeEpoch.value++ // 需求 56：重挂载确保预览只渲染最新结果
   } catch (e) {
     ElMessage.error(e.message)
@@ -467,6 +468,7 @@ async function runMesh(op) {
   try {
     const res = await geosApi.geometry({ op, wkt, only_edges: meshEdges.value ? 1 : 0 })
     meshRes.value = res.result
+    if (/\bEMPTY\b/.test(res.result || '')) ElMessage.warning('结果为空：点集可能共线，无法生成三角网/泰森单元') // 需求 94
     if (showMeshMap.value) meshEpoch.value++ // 需求 56：重挂载确保预览只渲染最新结果
   } catch (e) {
     ElMessage.error(e.message)

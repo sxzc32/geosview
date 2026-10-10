@@ -193,7 +193,8 @@ async def terrain(body: dict):
     body: {points: [{x, y, z}], queries?: [{x, y}]}
     """
     try:
-        pts = _pt_list(body.get("points"), "points")
+        # 需求 94：高程点必须显式携带 z，缺失时 400 报错（静默按 0 建网会无声产出错误 TIN）
+        pts = _pt_list(body.get("points"), "points", need_z=True)
         if len(pts) < 3:
             return _err(400, "高程点至少需要 3 个")
         _dedup_check(pts, "高程点")
