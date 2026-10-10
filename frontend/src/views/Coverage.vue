@@ -69,12 +69,13 @@
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="俯仰角 (°)">
-            <el-input-number v-model="cov.elevation_angle" style="width: 100%" />
+            <!-- 需求 90：一位小数精度，步长 0.1 -->
+            <el-input-number v-model="cov.elevation_angle" :precision="1" :step="0.1" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="最小仰角 (°)">
-            <el-input-number v-model="cov.min_elevation" style="width: 100%" />
+            <el-input-number v-model="cov.min_elevation" :precision="1" :step="0.1" style="width: 100%" />
           </el-form-item>
         </el-col>
         <el-col :span="8">
