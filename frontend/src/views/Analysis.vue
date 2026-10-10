@@ -82,13 +82,37 @@
       <!-- ============ 三角网与泰森 ============ -->
       <el-tab-pane label="三角网与泰森" name="mesh" lazy>
         <el-form label-width="120px" size="default">
+          <!-- 需求 99：矢量下拉改列表（几何形态同款）：行首单选圈或点行选定回填，行内「预览」弹窗 -->
           <el-form-item label="点集输入">
-            <el-select v-model="meshSel" filterable clearable placeholder="从矢量数据选择…"
-                       style="width: 260px; margin-right: 10px" @change="w => (meshWkt = w || '')">
-              <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                         :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-            </el-select>
-            <el-input v-model="meshWkt" type="textarea" :rows="3" class="mono"
+            <div style="width: 100%">
+              <el-table :data="MESH.rows" v-loading="MESH.loading" size="small" style="width: 100%"
+                        highlight-current-row @row-click="MESH.choose">
+                <el-table-column width="44" align="center">
+                  <template #default="{ row }">
+                    <el-radio v-model="MESH.sel" :value="row.id"><span></span></el-radio>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+                <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+                </el-table-column>
+                <el-table-column label="类型" width="120">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="76">
+                  <template #default="{ row }">
+                    <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-pagination background layout="prev, pager, next, total" :total="MESH.total"
+                             :page-size="MESH.pageSize" :current-page="MESH.page"
+                             style="margin-top: 6px; justify-content: flex-end" @current-change="MESH.onPage" />
+              <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「点集输入」输入框</div>
+            </div>
+            <el-input v-model="meshWkt" type="textarea" :rows="3" class="mono" style="margin-top: 8px"
                       placeholder="MULTIPOINT ((x y), (x y), …)，至少 3 个点" />
           </el-form-item>
           <el-form-item>
@@ -115,13 +139,37 @@
       <!-- ============ 地形建模 ============ -->
       <el-tab-pane label="地形建模" name="terrain" lazy>
         <el-form label-width="120px" size="default">
+          <!-- 需求 99：矢量下拉改列表（几何形态同款） -->
           <el-form-item label="高程点集">
-            <el-select v-model="terrainSel" filterable clearable placeholder="从矢量数据选择…"
-                       style="width: 260px; margin-right: 10px" @change="w => (terrainWkt = w || '')">
-              <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                         :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-            </el-select>
-            <el-input v-model="terrainWkt" type="textarea" :rows="3" class="mono"
+            <div style="width: 100%">
+              <el-table :data="TERR.rows" v-loading="TERR.loading" size="small" style="width: 100%"
+                        highlight-current-row @row-click="TERR.choose">
+                <el-table-column width="44" align="center">
+                  <template #default="{ row }">
+                    <el-radio v-model="TERR.sel" :value="row.id"><span></span></el-radio>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+                <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+                </el-table-column>
+                <el-table-column label="类型" width="120">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="76">
+                  <template #default="{ row }">
+                    <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-pagination background layout="prev, pager, next, total" :total="TERR.total"
+                             :page-size="TERR.pageSize" :current-page="TERR.page"
+                             style="margin-top: 6px; justify-content: flex-end" @current-change="TERR.onPage" />
+              <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「高程点集」输入框</div>
+            </div>
+            <el-input v-model="terrainWkt" type="textarea" :rows="3" class="mono" style="margin-top: 8px"
                       placeholder="MULTIPOINT Z ((x y z), …)，至少 3 个不共线高程点" />
           </el-form-item>
           <el-form-item label="查询点（可选）">
@@ -172,13 +220,37 @@
       <!-- ============ 站点服务 ============ -->
       <el-tab-pane label="站点服务" name="sites" lazy>
         <el-form label-width="120px" size="default">
+          <!-- 需求 99：矢量下拉改列表（几何形态同款） -->
           <el-form-item label="站点">
-            <el-select v-model="sitesSel" filterable clearable placeholder="从矢量数据选择…"
-                       style="width: 260px; margin-right: 10px" @change="w => (sitesWkt = w || '')">
-              <el-option v-for="f in feats" :key="f.id" :value="f.wkt"
-                         :label="`${f.name}（${f.fclass || '未分类'} #${f.id}）`" />
-            </el-select>
-            <el-input v-model="sitesWkt" type="textarea" :rows="3" class="mono"
+            <div style="width: 100%">
+              <el-table :data="SITES.rows" v-loading="SITES.loading" size="small" style="width: 100%"
+                        highlight-current-row @row-click="SITES.choose">
+                <el-table-column width="44" align="center">
+                  <template #default="{ row }">
+                    <el-radio v-model="SITES.sel" :value="row.id"><span></span></el-radio>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+                <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+                </el-table-column>
+                <el-table-column label="类型" width="120">
+                  <template #default="{ row }">
+                    <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="76">
+                  <template #default="{ row }">
+                    <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-pagination background layout="prev, pager, next, total" :total="SITES.total"
+                             :page-size="SITES.pageSize" :current-page="SITES.page"
+                             style="margin-top: 6px; justify-content: flex-end" @current-change="SITES.onPage" />
+              <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「站点」输入框</div>
+            </div>
+            <el-input v-model="sitesWkt" type="textarea" :rows="3" class="mono" style="margin-top: 8px"
                       placeholder="MULTIPOINT ((x y), …)，≥2 个站点；自动编号 S1、S2…" />
           </el-form-item>
           <el-form-item label="目标点（可选）">
@@ -306,7 +378,6 @@ watch(subTab, () => {
   showSiteMap.value = false
 })
 
-const feats = ref([])
 const busy = ref('')
 
 /* ---------- 点集解析辅助 ---------- */
@@ -396,33 +467,36 @@ function importWktFile({ file }) {
   reader.readAsText(file)
 }
 
-/** 矢量列表分页状态（需求 54/70，5 条/页）：行首单选圈（sel）或点行选定，
- *  watch(sel) 收敛统一回填 shapeWkt——行点击与 radio v-model 双路径都改 sel，任一路径失效有另一条兜底 */
-const FEAT = reactive({
-  rows: [], total: 0, page: 1, loading: false, pageSize: 5,
-  sel: '',
-  async load() {
-    FEAT.loading = true
-    try {
-      const data = await featureApi.list({ limit: FEAT.pageSize, offset: (FEAT.page - 1) * FEAT.pageSize })
-      FEAT.rows = data.features || []
-      FEAT.total = data.total || 0
-    } catch (e) { FEAT.rows = []; FEAT.total = 0 }
-    finally { FEAT.loading = false }
-  },
-  onPage(p) { FEAT.page = p; FEAT.load() },
-  choose(row) {
+/** 需求 99：矢量列表工厂（几何形态同款，5 条/页）：行首单选圈（sel）或点行选定，
+ *  watch(sel) 收敛统一回填目标输入框——行点击与 radio v-model 双路径都改 sel，任一路径失效有另一条兜底 */
+function useFeatList(target, label) {
+  const L = reactive({
+    rows: [], total: 0, page: 1, loading: false, pageSize: 5,
+    sel: '',
+    async load() {
+      L.loading = true
+      try {
+        const data = await featureApi.list({ limit: L.pageSize, offset: (L.page - 1) * L.pageSize })
+        L.rows = data.features || []
+        L.total = data.total || 0
+      } catch (e) { L.rows = []; L.total = 0 }
+      finally { L.loading = false }
+    },
+    onPage(p) { L.page = p; L.load() },
+    choose(row) {
+      if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+      L.sel = row.id
+    }
+  })
+  watch(() => L.sel, id => {
+    if (id === '') return
+    const row = L.rows.find(r => r.id === id)
     if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
-    FEAT.sel = row.id
-  }
-})
-watch(() => FEAT.sel, id => {
-  if (id === '') return
-  const row = FEAT.rows.find(r => r.id === id)
-  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
-  shapeWkt.value = row.wkt
-  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入输入几何`)
-})
+    target.value = row.wkt
+    ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入${label}`)
+  })
+  return L
+}
 
 /** 需求 70：矢量数据行内「预览」，弹窗 MapPreview 带底图默认 9 级 */
 const pvDlg = reactive({ visible: false, title: '', wkt: '' })
@@ -451,7 +525,6 @@ async function runShape(op, params) {
 
 /* ---------- 三角网与泰森 ---------- */
 const meshWkt = ref('')
-const meshSel = ref('')
 const meshRes = ref('')
 const meshOp = ref('')
 const meshEdges = ref(false)
@@ -479,7 +552,6 @@ async function runMesh(op) {
 
 /* ---------- 地形建模 ---------- */
 const terrainWkt = ref('')
-const terrainSel = ref('')
 const terrainQWkt = ref('')
 const terrainRes = ref(null)
 
@@ -521,7 +593,6 @@ async function runTerrain() {
 
 /* ---------- 站点服务 ---------- */
 const sitesWkt = ref('')
-const sitesSel = ref('')
 const targetsWkt = ref('')
 const cells = ref([])
 const assignRes = ref(null)
@@ -596,14 +667,12 @@ async function runAssign() {
   }
 }
 
-/* ---------- 矢量数据下拉 ---------- */
-async function loadFeats() {
-  try {
-    const data = await featureApi.list({ limit: 200 })
-    feats.value = data.features || []
-  } catch (e) { /* 矢量数据不可用时下拉留空即可 */ }
-}
-onMounted(() => { FEAT.load(); loadFeats() })
+/* ---------- 矢量数据列表实例（需求 99：四个子页签共用工厂，几何形态同款） ---------- */
+const FEAT = useFeatList(shapeWkt, '输入几何')
+const MESH = useFeatList(meshWkt, '「点集输入」输入框')
+const TERR = useFeatList(terrainWkt, '「高程点集」输入框')
+const SITES = useFeatList(sitesWkt, '「站点」输入框')
+onMounted(() => { FEAT.load(); MESH.load(); TERR.load(); SITES.load() })
 </script>
 
 <style scoped>
