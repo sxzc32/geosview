@@ -212,6 +212,11 @@ async def dem_coverage(body: dict):
     故与 dem_merge 一致由本地组装绝对路径。
     """
     payload = dict(body)
+    # 需求 91：高度必须为正数——负数会使上游 sqrt(2Rh+h²) 得 NaN，
+    # 钳制比较全部失效，用户设的最大距离被无视、覆盖半径可膨胀数十倍
+    alt = payload.get("altitude")
+    if not isinstance(alt, (int, float)) or isinstance(alt, bool) or alt <= 0:
+        raise HTTPException(status_code=400, detail="高度必须为大于 0 的数值（米）")
     dem = str(payload.get("dem_path") or "").strip()
     if dem:
         dem = _safe_name(dem)

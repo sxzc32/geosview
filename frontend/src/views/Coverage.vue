@@ -45,7 +45,8 @@
         </el-col>
         <el-col :span="8">
           <el-form-item label="高度 (m)">
-            <el-input-number v-model="cov.altitude" style="width: 100%" />
+            <!-- 需求 91：高度必须为正，负数会使上游限距计算失效 -->
+            <el-input-number v-model="cov.altitude" :min="1" style="width: 100%" />
           </el-form-item>
         </el-col>
       </el-row>
