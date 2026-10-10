@@ -95,9 +95,7 @@
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
         </el-form-item>
-        <el-form-item v-if="dlg.form.wkt" label="地图预览">
-          <MapPreview :wkt-a="dlg.form.wkt" :height="220" :legend="false" />
-        </el-form-item>
+        <!-- 需求 96：按需求 86 同款移除编辑对话框中的「地图预览」表单项 -->
       </el-form>
       <template #footer>
         <el-button @click="dlg.visible = false">取消</el-button>
