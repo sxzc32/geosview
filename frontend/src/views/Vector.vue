@@ -84,7 +84,8 @@
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
         </el-form-item>
-        <el-form-item v-if="dlg.form.wkt" label="地图预览">
+        <!-- 需求 85：地图手绘模式下去掉「地图预览」（手绘地图本身即所见即所得），手动输入模式保留 -->
+        <el-form-item v-if="dlg.form.wkt && dlg.inputMode !== 'draw'" label="地图预览">
           <MapPreview :wkt-a="dlg.form.wkt" :height="220" :legend="false" />
         </el-form-item>
       </el-form>
