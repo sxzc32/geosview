@@ -3,7 +3,7 @@
 # 用法: bin/stop.sh
 set -u
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PID_FILE="$APP_DIR/run/geosview.pid"
 
 # 取运行中的 pid：优先 pid 文件，其次按启动命令匹配
