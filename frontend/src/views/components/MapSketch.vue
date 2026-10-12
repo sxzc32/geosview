@@ -265,8 +265,9 @@ function startMulti() {
 function onMapClick(e) {
   if (!drawing.value || hType.value !== 'multipoint' || !multiLayer) return
   multiPts.value.push(e.latlng)
+  // 需求 105：地图上的采点改为实心圆点（fillOpacity 1）
   multiLayer.addLayer(L.circleMarker(e.latlng, {
-    radius: 6, color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 0.5
+    radius: 6, color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 1
   }))
   vertexCount.value = multiPts.value.length
 }
@@ -467,23 +468,19 @@ watch(() => props.queryGeom, renderAndFit, { deep: true })
 .sketch-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 </style>
 
-<!-- 需求 104：工具条内多点按钮样式。按钮为 JS 动态创建，作用域属性选择器无法命中，需非 scoped -->
+<!-- 需求 104/105：工具条内多点按钮样式。按钮为 JS 动态创建，作用域属性选择器无法命中，需非 scoped。
+     图标用内联 SVG 实心四点（data URI），避免 radial-gradient 分层裁切导致的"空白按钮" -->
 <style>
-.leaflet-draw-toolbar .sketch-draw-multipoint {
-  background-image:
-    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
-    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
-    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
-    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px);
-  background-position: 8px 7px, 18px 9px, 7px 17px, 17px 20px;
+.leaflet-draw-toolbar a.sketch-draw-multipoint {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cg fill='%231e6fff'%3E%3Ccircle cx='10' cy='10' r='3.2'/%3E%3Ccircle cx='21' cy='12' r='3.2'/%3E%3Ccircle cx='9' cy='21' r='3.2'/%3E%3Ccircle cx='20' cy='22' r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-position: center center;
   background-repeat: no-repeat;
-  background-size: 30px 30px;
 }
-.leaflet-draw-toolbar .sketch-draw-multipoint:hover {
+.leaflet-draw-toolbar a.sketch-draw-multipoint:hover {
   background-color: #f4f9ff;
 }
 /* 开关打开态：与 leaflet-draw 选中按钮的浅蓝高亮观感一致 */
-.leaflet-draw-toolbar .sketch-draw-multipoint.sketch-draw-multipoint-on {
+.leaflet-draw-toolbar a.sketch-draw-multipoint.sketch-draw-multipoint-on {
   background-color: #e6f0ff;
   box-shadow: inset 0 0 3px #1e6fff;
 }
