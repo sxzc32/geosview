@@ -62,8 +62,7 @@
             <el-button :type="shapeOp === 'concave_hull' ? 'primary' : ''" :loading="busy === 'concave_hull'" @click="runShape('concave_hull', { ratio: hullRatio, allow_holes: hullHoles ? 1 : 0 })">凹包</el-button>
             <el-button :type="shapeOp === 'envelope' ? 'primary' : ''" :loading="busy === 'envelope'" @click="runShape('envelope', {})">外接矩形</el-button>
             <el-button :type="shapeOp === 'centroid' ? 'primary' : ''" :loading="busy === 'centroid'" @click="runShape('centroid', {})">质心</el-button>
-            <el-button @click="shapeWkt = SAMPLES.shape">示例：L 形面</el-button>
-            <!-- 需求 42：预览按钮带开关功能，点击展开/收起地图预览 -->
+              <!-- 需求 42：预览按钮带开关功能，点击展开/收起地图预览 -->
             <el-button class="btn-3d" @click="openPreviewMap('shape')">{{ showShapeMap ? '收起预览' : '预览' }}</el-button>
           </el-form-item>
         </el-form>
@@ -357,7 +356,6 @@ function openPreviewMap(which) {
 const PALETTE = ['#1e6fff', '#e64340', '#18a058', '#f0a020', '#9254de', '#13c2c2', '#eb2f96', '#a0d911', '#fa8c16', '#2f54eb']
 
 const SAMPLES = {
-  shape: 'POLYGON ((116.28 39.88, 116.34 39.88, 116.34 39.91, 116.31 39.91, 116.31 39.94, 116.28 39.94, 116.28 39.88))',
   mesh: 'MULTIPOINT ((116.28 39.88), (116.34 39.88), (116.34 39.94), (116.28 39.94), (116.31 39.91))',
   terrainPts: 'MULTIPOINT Z ((116.28 39.88 10), (116.34 39.88 30), (116.34 39.94 60), (116.28 39.94 20), (116.31 39.91 45))',
   terrainQ: 'MULTIPOINT ((116.30 39.90), (116.33 39.92))',
