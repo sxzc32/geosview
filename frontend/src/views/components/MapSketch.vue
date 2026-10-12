@@ -1,14 +1,7 @@
 <template>
   <div class="map-sketch">
     <div ref="mapEl" class="sketch-map" :style="{ height: height + 'px' }"></div>
-    <!-- 需求 102：多点绘制入口（leaflet-draw 无 MultiPoint 工具，自实现点击采点） -->
-    <div class="sketch-tools">
-      <el-button size="small" :type="hType === 'multipoint' ? 'primary' : 'default'"
-                 :plain="hType === 'multipoint'" @click="startMulti">
-        {{ hType === 'multipoint' ? '退出多点' : '多点' }}
-      </el-button>
-      <span class="hint">{{ hType === 'multipoint' ? '多点模式：连续点击地图放置多个点，完成后生成 MULTIPOINT' : '多点：连续点击地图放置多个点，一次生成 MULTIPOINT 几何' }}</span>
-    </div>
+    <!-- 需求 104：多点入口并入左上角工具条（标注点图标下方），地图下方的独立按钮已移除 -->
     <div v-if="drawing && hType !== 'marker'" class="sketch-bar">
       <span>已绘 <b>{{ vertexCount }}</b> 点（{{ hType === 'polygon' ? '面至少 3 点' : hType === 'multipoint' ? '多点至少 1 点' : '线至少 2 点' }}）</span>
       <el-button size="small" type="primary" :disabled="vertexCount < minPts" @click="finishDraw">完成</el-button>
@@ -17,7 +10,7 @@
       <span class="hint">右键 / 双击地图也可完成</span>
     </div>
     <div class="sketch-foot">
-      <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形，「多点」按钮绘制多点集，绘制完成自动弹出录入表单</span>
+      <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形 / 多点（标注点下方），绘制完成自动弹出录入表单</span>
       <span class="hint">蓝 = 列表要素，橙 = 选中要素，点击要素可定位到表格行</span>
     </div>
   </div>
@@ -311,6 +304,40 @@ function undoMulti() {
   vertexCount.value = multiPts.value.length
 }
 
+// ---- 需求 104：工具条内多点开关按钮 ----
+let multiBtnEl = null
+
+function injectMultiButton() {
+  // leaflet-draw 工具条结构：ul.leaflet-draw-toolbar > li.leaflet-draw-draw-{type} > a
+  // 以「标注点」按钮的父级 ul 为工具条（无 .leaflet-draw-draw 容器类）
+  const markerLi = mapEl.value && mapEl.value.querySelector('.leaflet-draw-draw-marker')
+  const bar = markerLi && markerLi.parentElement
+  if (!bar) return
+  const li = L.DomUtil.create('li', 'sketch-draw-multipoint-li', bar)
+  const a = L.DomUtil.create('a', 'sketch-draw-multipoint', li)
+  a.href = '#'
+  a.title = '绘制多点'
+  a.setAttribute('aria-label', '绘制多点')
+  // 插到「标注点」图标正下方
+  if (markerLi.nextSibling) bar.insertBefore(li, markerLi.nextSibling)
+  // 拦截点击冒泡：既避免地图收到多一次 click，也避免触发 leaflet-draw 的按钮逻辑
+  L.DomEvent.on(a, 'click', L.DomEvent.stop)
+  L.DomEvent.on(a, 'click', () => {
+    if (hType.value === 'multipoint') resetMulti()
+    else startMulti()
+  })
+  multiBtnEl = a
+}
+
+// 多点模式开关状态映射到工具条按钮：文案 + 高亮
+watch(hType, t => {
+  if (!multiBtnEl) return
+  const on = t === 'multipoint'
+  multiBtnEl.title = on ? '退出多点' : '绘制多点'
+  multiBtnEl.setAttribute('aria-label', multiBtnEl.title)
+  multiBtnEl.classList.toggle('sketch-draw-multipoint-on', on)
+})
+
 function onCreated(e) {
   if (!props.keepDrawn) map.removeLayer(e.layer)
   emit('created', dedupeGeom(e.layer.toGeoJSON().geometry))
@@ -400,6 +427,8 @@ onMounted(() => {
     edit: false // 编辑/删除走左侧列表，避免与数据不同步
   })
   map.addControl(drawControl)
+  // 需求 104：多点开关并入 leaflet-draw 工具条，置于「标注点」图标正下方（外观对齐原生绘制按钮）
+  injectMultiButton()
   map.on(L.Draw.Event.CREATED, onCreated)
   // 绘制加固：状态条 + 摘内置闭合手势 + 统一完成入口（右键 / 双击均走 finishDraw）
   const modes = drawControl._toolbars.draw._modes
@@ -435,7 +464,27 @@ watch(() => props.queryGeom, renderAndFit, { deep: true })
 .sketch-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 10px;
   background: #ecf5ff; border: 1px solid #d9ecff; border-radius: 4px; font-size: 13px; color: #409eff; }
 .sketch-bar .hint { color: #909399; }
-/* 需求 102：多点绘制入口行 */
-.sketch-tools { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .sketch-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+</style>
+
+<!-- 需求 104：工具条内多点按钮样式。按钮为 JS 动态创建，作用域属性选择器无法命中，需非 scoped -->
+<style>
+.leaflet-draw-toolbar .sketch-draw-multipoint {
+  background-image:
+    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
+    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
+    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px),
+    radial-gradient(circle, #1e6fff 2.2px, transparent 2.8px);
+  background-position: 8px 7px, 18px 9px, 7px 17px, 17px 20px;
+  background-repeat: no-repeat;
+  background-size: 30px 30px;
+}
+.leaflet-draw-toolbar .sketch-draw-multipoint:hover {
+  background-color: #f4f9ff;
+}
+/* 开关打开态：与 leaflet-draw 选中按钮的浅蓝高亮观感一致 */
+.leaflet-draw-toolbar .sketch-draw-multipoint.sketch-draw-multipoint-on {
+  background-color: #e6f0ff;
+  box-shadow: inset 0 0 3px #1e6fff;
+}
 </style>
