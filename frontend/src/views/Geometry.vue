@@ -98,11 +98,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="run">执行</el-button>
-        <el-button @click="fillSample('polygon')">示例：面</el-button>
-        <el-button @click="fillSample('line')">示例：线</el-button>
-        <el-button @click="fillSample('point')">示例：点</el-button>
-        <el-button @click="fillSample('multipoint')">示例：点集</el-button>
-        <el-button @click="fillSample('polygon3d')">示例：3D</el-button>
       </el-form-item>
     </el-form>
 
@@ -386,16 +381,8 @@ const OP_PARAMS = {
   ]
 }
 
-const SAMPLES = {
-  polygon: 'POLYGON ((116.30 39.90, 116.50 39.90, 116.50 40.10, 116.30 40.10, 116.30 39.90))',
-  line: 'LINESTRING (116.30 39.90, 116.45 40.00, 116.60 39.95)',
-  point: 'POINT (116.40 40.00)',
-  multipoint: 'MULTIPOINT ((116.30 39.90), (116.50 39.90), (116.40 40.10), (116.35 40.00))',
-  polygon3d: 'POLYGON Z ((116.30 39.90 50, 116.50 39.90 60, 116.50 40.10 80, 116.30 40.10 50, 116.30 39.90 50))'
-}
-
 const op = ref('area')
-const wkt1 = ref(SAMPLES.polygon)
+const wkt1 = ref('POLYGON ((116.30 39.90, 116.50 39.90, 116.50 40.10, 116.30 40.10, 116.30 39.90))')
 const wkt2 = ref('POLYGON ((116.40 39.95, 116.60 39.95, 116.60 40.05, 116.40 40.05, 116.40 39.95))')
 const dyn = reactive({})
 const loading = ref(false)
@@ -469,9 +456,6 @@ function chooseFeatB(row) {
 }
 watch(showBList, v => { if (v && !featRowsB.value.length) loadFeatsB() })
 
-function fillSample(kind) {
-  wkt1.value = SAMPLES[kind]
-}
 
 async function run() {
   const payload = { op: op.value }
