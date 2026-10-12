@@ -58,6 +58,35 @@
             <el-button>导入 WKT 文件</el-button>
           </el-upload>
         </div>
+        <!-- 需求 109：两几何最小距离时，几何 B 提供矢量数据列表选择（样式与几何 A 列表一致） -->
+        <div v-if="showBList" style="width: 100%">
+          <el-table :data="featRowsB" v-loading="featLoadingB" size="small" style="width: 100%"
+                    highlight-current-row @row-click="chooseFeatB">
+            <el-table-column width="44" align="center">
+              <template #default="{ row }">
+                <el-radio v-model="featSelB" :value="row.id"><span></span></el-radio>
+              </template>
+            </el-table-column>
+            <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="fclass" label="分类" width="100" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.fclass || '未分类' }}</template>
+            </el-table-column>
+            <el-table-column label="类型" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="typeTag(row.wkt)">{{ wktType(row.wkt) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="76">
+              <template #default="{ row }">
+                <el-button text type="primary" size="small" @click.stop="previewFeat(row)">预览</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination small background layout="prev, pager, next, total" :total="featTotalB"
+                         :page-size="featPageSizeB" :current-page="featPageB"
+                         style="margin-top: 6px; justify-content: flex-end" @current-change="onFeatPageB" />
+          <div class="hint" style="margin-top: 4px">点击行或行首单选圈选定该矢量，WKT 自动填入「WKT 几何 B」输入框</div>
+        </div>
       </el-form-item>
       <el-form-item v-for="p in params" :key="p.key" :label="p.label">
         <el-switch v-if="p.type === 'switch'" v-model="dyn[p.key]" />
@@ -403,6 +432,42 @@ function resetParams() {
   resultText.value = null
 }
 resetParams()
+
+/* ---- 需求 109：两几何最小距离（distance / distance_3d）时，几何 B 提供矢量数据列表选择 ---- */
+const featRowsB = ref([])
+const featTotalB = ref(0)
+const featPageB = ref(1)
+const featPageSizeB = 5
+const featLoadingB = ref(false)
+const featSelB = ref('')
+
+const showBList = computed(() => op.value === 'distance' || op.value === 'distance_3d')
+
+async function loadFeatsB() {
+  featLoadingB.value = true
+  try {
+    const data = await featureApi.list({ limit: featPageSizeB, offset: (featPageB.value - 1) * featPageSizeB })
+    featRowsB.value = data.features || []
+    featTotalB.value = data.total || 0
+  } catch (e) { featRowsB.value = []; featTotalB.value = 0 }
+  finally { featLoadingB.value = false }
+}
+function onFeatPageB(p) {
+  featPageB.value = p
+  loadFeatsB()
+}
+watch(featSelB, id => {
+  if (id === '') return
+  const row = featRowsB.value.find(r => r.id === id)
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  wkt2.value = row.wkt
+  ElMessage.success(`已选定「${row.name || '#' + row.id}」并填入 WKT 几何 B`)
+})
+function chooseFeatB(row) {
+  if (!row || !row.wkt) { ElMessage.warning('该矢量数据没有 WKT 几何'); return }
+  featSelB.value = row.id
+}
+watch(showBList, v => { if (v && !featRowsB.value.length) loadFeatsB() })
 
 function fillSample(kind) {
   wkt1.value = SAMPLES[kind]
