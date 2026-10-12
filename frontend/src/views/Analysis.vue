@@ -74,7 +74,9 @@
         <!-- 点击「预览」后才显示地图与几何体叠加（需求 5） -->
         <template v-if="showShapeMap">
           <el-divider content-position="left">地图预览</el-divider>
-          <MapPreview :key="`shape-${shapeEpoch}`" :wkt-r="shapeRes" :height="300" tab-name="analysis"
+          <!-- 需求 110：质心操作时地图上同时显示输入矢量图（几何 A）与质心结果 -->
+          <MapPreview :key="`shape-${shapeEpoch}`" :wkt-a="shapeOp === 'centroid' ? shapeWkt : ''"
+                      legend-a="输入几何（矢量图）" :wkt-r="shapeRes" :height="300" tab-name="analysis"
                       legend-r="分析结果" />
         </template>
       </el-tab-pane>
