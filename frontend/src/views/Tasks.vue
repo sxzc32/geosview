@@ -189,12 +189,14 @@ async function showDetail(id) {
 
 // 需求 101：数据融合任务产物为单文件 integrated.tif（上游 zip 端点对其不适用），
 // 下载按钮按类型分流：integrate → task/file 下载 integrated.tif，其余 → zip
+// 需求 119：融合产物下载保存文件名改为任务 ID（上游无 Content-Disposition，
+// 同源链接 a.download 属性生效），保留 .tif 扩展名
 function dlTask(task) {
   const id = task.task_id
   if (task.type === 'integrate') {
     const a = document.createElement('a')
     a.href = taskFileUrl(id, 'integrated.tif')
-    a.download = 'integrated.tif'
+    a.download = `${id}.tif`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
