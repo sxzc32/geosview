@@ -1,15 +1,23 @@
 <template>
   <div class="map-sketch">
     <div ref="mapEl" class="sketch-map" :style="{ height: height + 'px' }"></div>
+    <!-- 需求 102：多点绘制入口（leaflet-draw 无 MultiPoint 工具，自实现点击采点） -->
+    <div class="sketch-tools">
+      <el-button size="small" :type="hType === 'multipoint' ? 'primary' : 'default'"
+                 :plain="hType === 'multipoint'" @click="startMulti">
+        {{ hType === 'multipoint' ? '退出多点' : '多点' }}
+      </el-button>
+      <span class="hint">{{ hType === 'multipoint' ? '多点模式：连续点击地图放置多个点，完成后生成 MULTIPOINT' : '多点：连续点击地图放置多个点，一次生成 MULTIPOINT 几何' }}</span>
+    </div>
     <div v-if="drawing && hType !== 'marker'" class="sketch-bar">
-      <span>已绘 <b>{{ vertexCount }}</b> 点（{{ hType === 'polygon' ? '面至少 3 点' : '线至少 2 点' }}）</span>
+      <span>已绘 <b>{{ vertexCount }}</b> 点（{{ hType === 'polygon' ? '面至少 3 点' : hType === 'multipoint' ? '多点至少 1 点' : '线至少 2 点' }}）</span>
       <el-button size="small" type="primary" :disabled="vertexCount < minPts" @click="finishDraw">完成</el-button>
       <el-button size="small" :disabled="!vertexCount" @click="undoVertex">撤销一点</el-button>
       <el-button size="small" type="danger" plain @click="cancelDraw">取消</el-button>
       <span class="hint">右键 / 双击地图也可完成</span>
     </div>
     <div class="sketch-foot">
-      <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形，绘制完成自动弹出录入表单</span>
+      <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形，「多点」按钮绘制多点集，绘制完成自动弹出录入表单</span>
       <span class="hint">蓝 = 列表要素，橙 = 选中要素，点击要素可定位到表格行</span>
     </div>
   </div>
@@ -130,7 +138,7 @@ let drawControl = null
 const drawing = ref(false)
 const vertexCount = ref(0)
 const hType = ref('')
-const minPts = computed(() => (hType.value === 'polygon' ? 3 : 2))
+const minPts = computed(() => (hType.value === 'polygon' ? 3 : hType.value === 'multipoint' ? 1 : 2))
 
 // 一级页签由 App.vue 的 activeTab 管，二级页签由 GeoData.vue 的 activeSubTab 管
 const activeSubTab = inject('activeSubTab', null)
@@ -241,6 +249,68 @@ function dedupeGeom(geom) {
   return geom
 }
 
+// ---- 需求 102：自定义多点绘制（leaflet-draw 无 MultiPoint 工具）----
+// 点击「多点」进入采集模式，连续点击地图放置点，「完成」后合成 MultiPoint 几何经 created 回传；
+// 与 leaflet-draw 工具互斥：进入多点前禁用激活的绘制 handler，启用任一 draw 工具时自动退出多点。
+const multiPts = ref([])
+let multiLayer = null // 多点采集临时图层
+
+function startMulti() {
+  if (!map) return
+  if (hType.value === 'multipoint') { resetMulti(); return }
+  const h = activeHandler()
+  if (h) h.disable() // 走 leaflet-draw disable 复位其内部状态
+  if (!multiLayer) multiLayer = L.layerGroup().addTo(map)
+  multiLayer.clearLayers()
+  multiPts.value = []
+  drawing.value = true
+  hType.value = 'multipoint'
+  vertexCount.value = 0
+  map.doubleClickZoom.disable()
+}
+
+function onMapClick(e) {
+  if (!drawing.value || hType.value !== 'multipoint' || !multiLayer) return
+  multiPts.value.push(e.latlng)
+  multiLayer.addLayer(L.circleMarker(e.latlng, {
+    radius: 6, color: '#1e6fff', weight: 2, fillColor: '#1e6fff', fillOpacity: 0.5
+  }))
+  vertexCount.value = multiPts.value.length
+}
+
+/** 清理多点模式（完成 / 取消 / 切回 draw 工具共用） */
+function resetMulti() {
+  if (multiLayer) multiLayer.clearLayers()
+  multiPts.value = []
+  drawing.value = false
+  vertexCount.value = 0
+  hType.value = ''
+  if (map) map.doubleClickZoom.enable()
+}
+
+function finishMulti() {
+  if (!multiPts.value.length) { resetMulti(); return }
+  // 双击完成会先混入两次同位点击，洗掉完全重合的点
+  const seen = new Set()
+  const coordinates = []
+  multiPts.value.forEach(ll => {
+    const lng = Number(ll.lng.toFixed(9))
+    const lat = Number(ll.lat.toFixed(9))
+    const key = lng + ',' + lat
+    if (!seen.has(key)) { seen.add(key); coordinates.push([lng, lat]) }
+  })
+  emit('created', { type: 'MultiPoint', coordinates })
+  resetMulti()
+}
+
+function undoMulti() {
+  if (!multiPts.value.length || !multiLayer) return
+  multiPts.value.pop()
+  const layers = multiLayer.getLayers()
+  if (layers.length) multiLayer.removeLayer(layers[layers.length - 1])
+  vertexCount.value = multiPts.value.length
+}
+
 function onCreated(e) {
   if (!props.keepDrawn) map.removeLayer(e.layer)
   emit('created', dedupeGeom(e.layer.toGeoJSON().geometry))
@@ -262,8 +332,9 @@ function activeHandler() {
   return null
 }
 
-/** 结束绘制：先清洗双击混入的尾部重复顶点，再交由 handler 闭合 */
+/** 结束绘制：多点走自实现合流，其余先清洗双击混入的尾部重复顶点，再交由 handler 闭合 */
 function finishDraw() {
+  if (hType.value === 'multipoint') { finishMulti(); return }
   const h = activeHandler()
   if (!h || typeof h._finishShape !== 'function') return
   while (h._markers && h._markers.length > 1) {
@@ -276,16 +347,20 @@ function finishDraw() {
 }
 
 function undoVertex() {
+  if (hType.value === 'multipoint') { undoMulti(); return }
   const h = activeHandler()
   if (h && typeof h.deleteLastVertex === 'function') h.deleteLastVertex()
 }
 
 function cancelDraw() {
+  if (hType.value === 'multipoint') { resetMulti(); return }
   const h = activeHandler()
   if (h) h.disable()
 }
 
 function onDrawEnabled() {
+  // 需求 102：启用了任一 leaflet-draw 工具时先退出多点模式，保持互斥
+  if (hType.value === 'multipoint') resetMulti()
   const h = activeHandler()
   hType.value = h ? h.type : ''
   drawing.value = true
@@ -336,6 +411,8 @@ onMounted(() => {
     }
   })
   map.on(L.Draw.Event.DRAWVERTEX, onDrawVertex)
+  // 需求 102：多点模式点击采点（无 draw handler 激活时点击不被 leaflet-draw 消费）
+  map.on('click', onMapClick)
   map.on('contextmenu', () => { if (drawing.value && hType.value !== 'marker') finishDraw() })
   map.on('dblclick', () => { if (drawing.value && hType.value !== 'marker') finishDraw() })
   mapEl.value.addEventListener('contextmenu', e => e.preventDefault()) // 屏蔽浏览器右键菜单
@@ -358,5 +435,7 @@ watch(() => props.queryGeom, renderAndFit, { deep: true })
 .sketch-bar { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 4px 10px;
   background: #ecf5ff; border: 1px solid #d9ecff; border-radius: 4px; font-size: 13px; color: #409eff; }
 .sketch-bar .hint { color: #909399; }
+/* 需求 102：多点绘制入口行 */
+.sketch-tools { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .sketch-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 </style>

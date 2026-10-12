@@ -53,7 +53,9 @@
     </el-row>
 
     <!-- 新建 / 编辑对话框 -->
-    <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '修改矢量数据'" width="640px" destroy-on-close>
+    <!-- 需求 102：地图手绘时放大对话框（640 → 960），给绘制地图更大空间 -->
+    <el-dialog v-model="dlg.visible" :title="dlg.mode === 'create' ? '新建矢量数据' : '修改矢量数据'"
+               :width="dlg.inputMode === 'draw' ? '960px' : '640px'" destroy-on-close>
       <el-form label-width="90px">
         <el-form-item label="输入方式">
           <el-radio-group v-model="dlg.inputMode">
@@ -77,9 +79,9 @@
           </div>
         </el-form-item>
         <el-form-item v-if="dlg.inputMode === 'draw'" label="手绘几何">
-          <MapSketch :features="dlgSketchFeats" :keep-drawn="true" :height="300" tab-name="vector-dlg"
+          <MapSketch :features="dlgSketchFeats" :keep-drawn="true" :height="480" tab-name="vector-dlg"
                      @created="onDlgDrawn" />
-          <div class="hint">{{ dlg.mode === 'edit' ? '蓝为原要素，重画后将替换其 WKT；' : '' }}在地图上用左上角工具绘制点 / 线 / 面，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
+          <div class="hint">{{ dlg.mode === 'edit' ? '蓝为原要素，重画后将替换其 WKT；' : '' }}在地图上用左上角工具绘制点 / 线 / 面 / 多点，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
         </el-form-item>
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />
