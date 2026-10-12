@@ -319,6 +319,14 @@ function injectMultiButton() {
   a.href = '#'
   a.title = '绘制多点'
   a.setAttribute('aria-label', '绘制多点')
+  // 需求 118：图标改为内联 SVG 子元素（实心四点），不再依赖 CSS 背景图，
+  // 从根源杜绝任何样式加载/缓存问题导致的“空白按钮”；外观与其余绘制按钮一致
+  a.innerHTML =
+    '<svg viewBox="0 0 30 30" width="22" height="22" style="pointer-events:none" aria-hidden="true">' +
+    '<g fill="#1e6fff">' +
+    '<circle cx="10" cy="10" r="3.4"/><circle cx="21" cy="12" r="3.4"/>' +
+    '<circle cx="9" cy="21" r="3.4"/><circle cx="20" cy="22" r="3.4"/>' +
+    '</g></svg>' 
   // 插到「标注点」图标正下方
   if (markerLi.nextSibling) bar.insertBefore(li, markerLi.nextSibling)
   // 拦截点击冒泡：既避免地图收到多一次 click，也避免触发 leaflet-draw 的按钮逻辑
@@ -468,11 +476,14 @@ watch(() => props.queryGeom, renderAndFit, { deep: true })
 .sketch-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
 </style>
 
-<!-- 需求 104/105：工具条内多点按钮样式。按钮为 JS 动态创建，作用域属性选择器无法命中，需非 scoped。
-     图标用内联 SVG 实心四点（data URI），避免 radial-gradient 分层裁切导致的"空白按钮" -->
+<!-- 需求 104/105/118：工具条内多点按钮样式。按钮为 JS 动态创建，作用域属性选择器无法命中，需非 scoped。
+     图标为按钮内联 SVG 子元素（实心四点），此处仅负责与其余绘制按钮一致的底色/悬停/选中外观 -->
 <style>
 .leaflet-draw-toolbar a.sketch-draw-multipoint {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cg fill='%231e6fff'%3E%3Ccircle cx='10' cy='10' r='3.2'/%3E%3Ccircle cx='21' cy='12' r='3.2'/%3E%3Ccircle cx='9' cy='21' r='3.2'/%3E%3Ccircle cx='20' cy='22' r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: none;
   background-position: center center;
   background-repeat: no-repeat;
 }
