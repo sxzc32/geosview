@@ -90,12 +90,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="run">执行判断</el-button>
-        <el-button @click="fillSample('point2d')">示例：2D 点</el-button>
-        <el-button @click="fillSample('point3d')">示例：3D 点</el-button>
-        <el-button @click="fillSample('line2d')">示例：2D 线</el-button>
-        <el-button @click="fillSample('line3d')">示例：3D 线</el-button>
-        <el-button @click="fillSample('poly2d')">示例：2D 面</el-button>
-        <el-button @click="fillSample('poly3d')">示例：3D 面</el-button>
         <!-- 需求 41：预览按钮带开关功能，点击展开/收起地图预览 -->
         <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
@@ -185,19 +179,6 @@ const RELS = [
   { key: 'crosses', label: '穿越' },
   { key: 'overlaps', label: '部分重叠' }
 ]
-
-const SAMPLES = {
-  point2d: ['POINT (116.30 39.90)', 'POINT (116.305 39.905)'],
-  point3d: ['POINT Z (116.30 39.90 100)', 'POINT Z (116.30 39.90 105)'],
-  line2d: ['LINESTRING (116.28 39.88, 116.32 39.92)',
-           'LINESTRING (116.30 39.88, 116.30 39.92)'],
-  line3d: ['LINESTRING Z (116.28 39.88 0, 116.32 39.92 0)',
-           'LINESTRING Z (116.30 39.88 8, 116.30 39.92 8)'],
-  poly2d: ['POLYGON ((116.28 39.88, 116.34 39.88, 116.34 39.94, 116.28 39.94, 116.28 39.88))',
-           'POINT (116.31 39.91)'],
-  poly3d: ['POLYGON Z ((116.28 39.88 0, 116.34 39.88 0, 116.34 39.94 0, 116.28 39.94 0, 116.28 39.88 0))',
-           'POINT Z (116.31 39.91 3)']
-}
 
 const wktA = ref('')
 const wktB = ref('')
@@ -300,11 +281,7 @@ function previewFeat(row) {
 const A = useFeatList(wktA, 'A')
 const B = useFeatList(wktB, 'B')
 
-function fillSample(kind) {
-  const [a, b] = SAMPLES[kind]
-  wktA.value = a
-  wktB.value = b
-}
+
 
 const r6 = v => Number(v.toFixed(6))
 const fmt = v => (v === null || v === undefined ? '—' : r6(v))
@@ -320,7 +297,7 @@ async function run() {
   const a = wktA.value.trim()
   const b = wktB.value.trim()
   if (!a || !b) {
-    ElMessage.warning('请填写 WKT 几何 A 与 B（可点示例或从矢量数据选择）')
+    ElMessage.warning('请填写 WKT 几何 A 与 B（可从矢量数据列表选择）')
     return
   }
   loading.value = true
