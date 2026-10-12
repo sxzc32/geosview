@@ -82,9 +82,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="busy" @click="run">执行量算</el-button>
-        <el-button @click="fillSample('tracks')">示例：双轨迹差异</el-button>
-        <el-button @click="fillSample('pts3d')">示例：3D 点对</el-button>
-        <el-button @click="fillSample('area')">示例：面周长 / 面积</el-button>
         <!-- 需求 47：预览按钮带开关功能，点击展开/收起地图预览 -->
         <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
       </el-form-item>
@@ -277,21 +274,7 @@ async function run() {
   }
 }
 
-function fillSample(kind) {
-  if (kind === 'tracks') {
-    wktA.value = 'LINESTRING (116.30 39.90, 116.34 39.90)'
-    wktB.value = 'LINESTRING (116.30 39.90, 116.32 39.92, 116.34 39.90)'
-    threshold.value = 2500 // 需求 95：距离类结果为米（需求 93 起），阈值同步改为米制
-  } else if (kind === 'pts3d') {
-    wktA.value = 'POINT Z (116.30 39.90 100)'
-    wktB.value = 'POINT Z (116.32 39.91 130)'
-    threshold.value = 30
-  } else {
-    wktA.value = 'POLYGON ((116.30 39.90, 116.34 39.90, 116.34 39.92, 116.32 39.92, 116.32 39.94, 116.30 39.94, 116.30 39.90))'
-    wktB.value = ''
-    threshold.value = 0
-  }
-}
+
 
 onMounted(() => { FA.load(); FB.load() })
 </script>
