@@ -107,9 +107,6 @@
 
       <el-form-item>
         <el-button type="primary" :loading="busy" @click="run">执行处理</el-button>
-        <el-button @click="fillSample('dense')">示例：密集面（抽稀）</el-button>
-        <el-button @click="fillSample('river')">示例：T 形河道（骨架/中心线）</el-button>
-        <el-button @click="fillSample('lshape')">示例：L 形面（三角化/边界）</el-button>
         <el-button v-if="wktOut" @click="useResult">结果作为新输入</el-button>
         <!-- 需求 46：预览按钮带开关功能，点击展开/收起地图预览 -->
         <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
@@ -261,28 +258,7 @@ function countPts(wkt) {
   return n
 }
 
-function fillSample(kind) {
-  if (kind === 'dense') {
-    // 程序生成带扰动的密集圆面（48 顶点），演示抽稀效果
-    const cx = 116.32, cy = 39.9, R = 0.02
-    const pts = []
-    for (let i = 0; i < 48; i++) {
-      const t = (i / 48) * 2 * Math.PI
-      const r = R * (1 + ((i % 5) - 2) * 0.02)
-      pts.push(`${(cx + r * Math.cos(t)).toFixed(6)} ${(cy + r * Math.sin(t)).toFixed(6)}`)
-    }
-    wktIn.value = `POLYGON ((${pts.join(', ')}, ${pts[0]}))`
-    op.value = 'simplify'
-    tol.value = 0.002
-  } else if (kind === 'river') {
-    wktIn.value = 'POLYGON ((116.30 39.90, 116.32 39.90, 116.32 39.901, 116.311 39.901, 116.311 39.908, 116.32 39.908, 116.32 39.909, 116.31 39.909, 116.31 39.901, 116.30 39.901, 116.30 39.90))'
-    op.value = 'skeleton'
-    tol.value = 0
-  } else {
-    wktIn.value = 'POLYGON ((116.30 39.90, 116.34 39.90, 116.34 39.92, 116.32 39.92, 116.32 39.94, 116.30 39.94, 116.30 39.90))'
-    op.value = 'triangulate'
-  }
-}
+
 
 function useResult() {
   wktIn.value = wktOut.value
@@ -292,7 +268,7 @@ function useResult() {
 
 async function run() {
   const wkt = wktIn.value.trim()
-  if (!wkt) return ElMessage.warning('请先输入几何（粘贴 WKT / 矢量选择 / 示例）')
+  if (!wkt) return ElMessage.warning('请先输入几何（粘贴 WKT 或从矢量数据列表选择）')
   if (op.value === 'intersection_precise' && !wkt2.value.trim()) {
     return ElMessage.warning('精确交集需要第二几何')
   }
