@@ -76,7 +76,9 @@
         </el-col>
         <el-col :span="8">
           <el-form-item label="最小仰角 (°)">
+            <!-- 需求 107：最小仰角接入天线垂直方向图下缘衰减，仅地形模式生效 -->
             <el-input-number v-model="cov.min_elevation" :precision="1" :step="0.1" style="width: 100%" />
+            <div class="hint">天线垂直方向图下缘（低于该仰角的方向衰减），仅选择 DEM 地形时生效</div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
@@ -90,13 +92,16 @@
       <el-row :gutter="16">
         <el-col :span="8">
           <el-form-item label="最大距离 (m)">
-            <el-input-number v-model="cov.max_distance" style="width: 100%" />
-            <div class="hint">0 = 由服务端按参数自动限定</div>
+            <!-- 需求 107：该值仅作覆盖半径的上限截断，默认 0 = 按仰角自动限定 -->
+            <el-input-number v-model="cov.max_distance" :min="0" style="width: 100%" />
+            <div class="hint">覆盖半径由功率/模型/地形决定，该值仅作上限截断；0 = 按仰角自动限定</div>
           </el-form-item>
         </el-col>
         <el-col :span="8">
           <el-form-item label="计算步长 (m)">
-            <el-input-number v-model="cov.step_distance" style="width: 100%" />
+            <!-- 需求 107：步长真实接入地形射线采样，范围 10~1000 -->
+            <el-input-number v-model="cov.step_distance" :min="10" :max="1000" style="width: 100%" />
+            <div class="hint">地形射线采样步长（10~1000，超出自动钳制），仅选择 DEM 地形时生效</div>
           </el-form-item>
         </el-col>
       </el-row>
@@ -144,7 +149,7 @@ function openDemPreview(row) {
 const cov = reactive({
   lon: 116.3, lat: 39.9, altitude: 100, frequency: 3500, power: 40,
   antenna_gain: 0, elevation_angle: 5, min_elevation: 1, model: 0,
-  max_distance: 1000, step_distance: 100, dem_path: ''
+  max_distance: 0, step_distance: 100, dem_path: ''
 })
 const dems = ref([])
 const loading = ref(false)
