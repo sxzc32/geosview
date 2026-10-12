@@ -45,9 +45,6 @@
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="busy" @click="convert">转换</el-button>
-        <el-button @click="input = SAMPLES.wkt">示例：WKT</el-button>
-        <el-button @click="input = SAMPLES.geojson">示例：GeoJSON</el-button>
-        <el-button @click="input = SAMPLES.wkb">示例：WKB Hex</el-button>
         <el-button @click="clearAll">清空</el-button>
         <!-- 需求 43：预览按钮带开关功能，点击展开/收起地图预览 -->
         <el-button class="btn-3d" @click="showMap = !showMap">{{ showMap ? '收起预览' : '预览' }}</el-button>
@@ -140,22 +137,6 @@ function previewFeat(row) {
 
 const showMap = ref(false)
 
-const SAMPLES = {
-  wkt: 'POLYGON ((116.28 39.88, 116.34 39.88, 116.34 39.91, 116.31 39.91, 116.31 39.94, 116.28 39.94, 116.28 39.88))',
-  geojson: JSON.stringify({
-    type: 'FeatureCollection',
-    features: [{
-      type: 'Feature',
-      properties: { name: '示例' },
-      geometry: {
-        type: 'Polygon',
-        coordinates: [[[116.28, 39.88], [116.34, 39.88], [116.34, 39.91],
-          [116.31, 39.91], [116.31, 39.94], [116.28, 39.94], [116.28, 39.88]]]
-      }
-    }]
-  }),
-  wkb: '0103000000010000000700000052B81E85EB115D40713D0AD7A3F04340F6285C8FC2155D40713D0AD7A3F04340F6285C8FC2155D4014AE47E17AF44340A4703D0AD7135D4014AE47E17AF44340A4703D0AD7135D40B81E85EB51F8434052B81E85EB115D40B81E85EB51F8434052B81E85EB115D40713D0AD7A3F04340'
-}
 
 const input = ref('')
 const busy = ref(false)
