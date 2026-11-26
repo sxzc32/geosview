@@ -46,5 +46,5 @@ def load_server_config():
         "airspace_file": _abs(kv.get("airspace_file", "data/airspace.geojson")),
         "basemap_url": kv.get(
             "basemap_url",
-            "http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg"),
+            "http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg"),
     }

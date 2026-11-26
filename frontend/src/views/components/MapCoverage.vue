@@ -36,7 +36,7 @@ let map = null
 let layerGroup = null
 
 // 底图瓦片默认地址，运行时经 /api/config 获取（etc/svr.cfg 的 basemap_url）
-const TILES_DEFAULT = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+const TILES_DEFAULT = 'http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 let tilesUrl = TILES_DEFAULT

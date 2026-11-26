@@ -56,7 +56,7 @@ watch(activeSubTab, () => {
 })
 
 // 底图与 MapDraw.vue 同源：默认地址 + /api/config 运行时热切换
-const TILES_DEFAULT = 'http://192.168.12.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+const TILES_DEFAULT = 'http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 let tileLayer = null
 configApi.get().then(c => {
