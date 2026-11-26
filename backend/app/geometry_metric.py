@@ -14,7 +14,14 @@ import logging
 import math
 import re
 
-import numpy as np
+try:
+    import numpy as np
+    HAVE_NUMPY = True
+except Exception as _exc:
+    np = None
+    HAVE_NUMPY = False
+    logging.getLogger("geosview.metric").warning(
+        "numpy 不可用（CPU 指令集不兼容或未安装），量值类算子全部转发上游：%s", _exc)
 
 logger = logging.getLogger("geosview.metric")
 
@@ -476,6 +483,9 @@ def try_metric_local(payload):
         return None
     op = str(payload.get("op", "")).lower()
     if op not in METRIC_OPS:
+        return None
+    # 依赖 numpy 的距离/拓扑算子：缺 numpy 时直接转发上游
+    if op in BINARY_OPS and not HAVE_NUMPY:
         return None
     try:
         a = _parse(payload.get("wkt") or "")
