@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <!-- 整页预览模式：全屏地图 + 悬浮信息卡 -->
   <div v-if="fullscreen" class="pv-full">

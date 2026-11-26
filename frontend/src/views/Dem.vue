@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-row :gutter="16">
     <!-- DEM 地图管理（需求 12：移除 DEM 高程融合功能，仅保留文件管理） -->

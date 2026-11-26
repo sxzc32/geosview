@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-card shadow="never" class="card">
     <template #header>覆盖计算（异步任务，提交后自动跳转任务中心查看进度与产物）</template>

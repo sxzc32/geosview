@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-card shadow="never">
     <div class="toolbar">

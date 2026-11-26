@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Copyright (c) 2026 sxzc (xzc@example.com)
+
 # -*- coding: utf-8 -*-
 """GeoView 后端：托管前端构建产物（backend/static）+ 反向代理 geos_svr。
 

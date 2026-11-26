@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-tabs v-model="subTab" type="card" class="geo-tabs">
     <el-tab-pane label="矢量数据" name="vector" lazy>

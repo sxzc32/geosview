@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-dialog :model-value="visible" title="覆盖结果可视化" width="880px"
              @update:model-value="v => emit('update:visible', v)" @opened="load" @closed="cleanup">

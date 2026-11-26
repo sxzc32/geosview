@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Copyright (c) 2026 sxzc (xzc@example.com)
+
 # -*- coding: utf-8 -*-
 """空间判断聚合接口：一次请求完成 2D 拓扑关系判断 + 2D/3D 距离量算。
 

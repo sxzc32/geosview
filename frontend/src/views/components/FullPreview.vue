@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <!-- DEM 整页预览：仅展示 TIF 出图与元信息，不带底图（需求 11） -->
   <div v-if="ready && demMode" class="pv-dem">

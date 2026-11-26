@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Copyright (c) 2026 sxzc (xzc@example.com)
+
 # -*- coding: utf-8 -*-
 """需求 61：经纬度输入的量值类算子本地测地计算。
 

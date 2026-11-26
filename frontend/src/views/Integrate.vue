@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <el-card shadow="never" class="card">
     <template #header>数据融合（矢量 + GeoTIFF 叠加分析，异步任务，提交后自动跳转任务中心）</template>

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 /**
  * 量算结果格式化纯函数（自 Measurement.vue 抽取，便于独立单测）。
  * 约定：无效数值（非有限数）统一显示 '—'；保留 6 位小数。

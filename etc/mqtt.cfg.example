@@ -1,0 +1,6 @@
+host=127.0.0.1
+port=1883
+user=your_mqtt_user
+pswd=your_mqtt_password
+topic=geoserver/data
+timeout=30

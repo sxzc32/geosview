@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 /**
  * gisenv.js - 浏览器环境修正（必须在 leaflet / leaflet-draw 加载前 import）
  *

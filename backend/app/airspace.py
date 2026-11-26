@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Copyright (c) 2026 sxzc (xzc@example.com)
+
 # -*- coding: utf-8 -*-
 """空域叠加图层：读取可配置的空域 GeoJSON 文件，供预览弹层叠加。"""
 import json

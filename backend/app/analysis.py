@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: MIT
+#
+# Copyright (c) 2026 sxzc (xzc@example.com)
+
 # -*- coding: utf-8 -*-
 """空间分析聚合接口：地形建模（TIN 插值）、站点服务范围划分、就近分配。
 

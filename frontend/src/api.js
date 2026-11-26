@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 import axios from 'axios'
 
 const api = axios.create({ baseURL: '/api', timeout: 65000 })

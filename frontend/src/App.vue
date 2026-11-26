@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <!-- 整页预览路由（差异9）：#/preview/vector/:id 与 #/preview/dem?name=xxx -->
   <FullPreview v-if="isPreviewPage" />

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 <template>
   <div class="map-sketch">
     <div ref="mapEl" class="sketch-map" :style="{ height: height + 'px' }"></div>

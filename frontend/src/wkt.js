@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT
+//
+// Copyright (c) 2026 sxzc (xzc@example.com)
+
 /**
  * wkt.js - 轻量 WKT 解析（无第三方依赖）
  * 解析为 { type, dim, coordinates } 结构，coordinates 约定：
