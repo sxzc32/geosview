@@ -5,10 +5,8 @@
 # -*- coding: utf-8 -*-
 """数据融合（矢量 + GeoTIFF 整合）接口。
 
-矢量数据存于 geos_features 库（上游 geos_svr），而上游 /api/geos/integrate
-任务需要服务端可访问的文件路径：此处把所选矢量要素落成 GeoJSON 文件
-（data/vector/，同一要素仅保留最新一份），TIFF 取自 DEM 管理目录，
-再携带两个绝对路径转发上游异步任务。
+支持多矢量融合：前端可多选矢量要素，后端将所有所选要素合并为单个
+GeoJSON FeatureCollection 落盘，再携带 TIFF 路径转发上游异步任务。
 """
 import json
 import logging
@@ -19,7 +17,7 @@ import time
 import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .config import load_server_config
 
@@ -28,7 +26,6 @@ logger = logging.getLogger("geosview.integrate")
 CFG = load_server_config()
 router = APIRouter(prefix="/api/integrate")
 
-# 与 dem.py 一致：禁用 keep-alive（上游重启后旧连接会乱码）
 _client = httpx.AsyncClient(
     timeout=httpx.Timeout(CFG["upstream_timeout"],
                           read=max(CFG["upstream_timeout"], 300.0)),
@@ -38,14 +35,22 @@ _NAME_RE = re.compile(r"^[\w\u4e00-\u9fa5\-. ]+$")
 
 
 class IntegrateReq(BaseModel):
-    vector_id: int
+    """融合请求：vector_id 或 vector_ids 二选一，兼容老前端。"""
+    vector_id: int | None = None
+    vector_ids: list[int] = Field(default_factory=list)
     tiff: str
-    # 需求 89：矢量高度（米，可选）——写入几何所有坐标点的 Z 参与融合
     height: float | None = None
+
+    @property
+    def ids(self) -> list[int]:
+        if self.vector_ids:
+            return self.vector_ids
+        if self.vector_id is not None:
+            return [self.vector_id]
+        return []
 
 
 def _split_top(s: str):
-    """按顶层逗号拆分（括号深度为 0 处才切分）。"""
     out, depth, cur = [], 0, []
     for ch in s:
         if ch == "(":
@@ -64,7 +69,6 @@ def _split_top(s: str):
 
 
 def _pts(s: str):
-    """解析一串 "x y (z)" 逗号分隔坐标点 → [[x,y,(z)], ...]。"""
     pts = []
     for tok in _split_top(s):
         t = tok.strip().strip("()").strip()
@@ -79,10 +83,6 @@ def _strip_parens(s: str) -> str:
 
 
 def wkt_to_geojson(wkt: str):
-    """轻量 WKT → GeoJSON geometry（仅覆盖页面可产生的常规类型）。
-
-    不支持的类型/非法文本抛 ValueError。Z 坐标原样保留为 [x, y, z]。
-    """
     m = re.match(r"^([A-Za-z]+)\s*(Z|M|ZM)?\s*(\([\s\S]*\))\s*$",
                  (wkt or "").strip())
     if not m:
@@ -101,7 +101,6 @@ def wkt_to_geojson(wkt: str):
         return {"type": "Polygon",
                 "coordinates": [_pts(_strip_parens(r)) for r in _split_top(inner)]}
     if typ == "MULTIPOINT":
-        # 兼容 "((x y), (x y))" 与 "(x y, x y)" 两种写法
         coords = []
         for p in _split_top(inner):
             t = p.strip()
@@ -128,41 +127,46 @@ def _safe_tiff(name: str) -> str:
     return path
 
 
-def _write_vector_file(vector_id: int, feature: dict, height: float | None = None) -> str:
-    """把要素落成 GeoJSON 文件；同一要素仅保留最新一份（防目录膨胀）。
-
-    需求 89：height 非空时写入 Feature properties（坐标保持 2D——上游 C 库
-    ogr_geom_to_geos 不支持 25D 几何，带 Z 会解析失败）；融合成果中矢量
-    范围内像素由上游以该高度值填充（auto_integrate..._fill）。
-    """
-    geom = wkt_to_geojson(feature.get("wkt") or "")
-    props = {"name": feature.get("name") or ""}
-    if height is not None:
-        props["height"] = float(height)
+def _merge_features_to_geojson(feature_dicts: list[dict],
+                                height: float | None = None,
+                                prefix: str = "feature_batch") -> str:
+    """把多条要素合并写入单个 GeoJSON FeatureCollection 文件。"""
     vdir = CFG["vector_dir"]
     os.makedirs(vdir, exist_ok=True)
-    prefix = f"feature_{vector_id}_"
+
+    features = []
+    for feat in feature_dicts:
+        if not feat:
+            continue
+        try:
+            geom = wkt_to_geojson(feat.get("wkt") or "")
+        except ValueError as exc:
+            logger.warning("跳过要素 #%s: WKT 解析失败 %s", feat.get("id"), exc)
+            continue
+        props = {"name": feat.get("name") or ""}
+        if height is not None:
+            props["height"] = float(height)
+        features.append({"type": "Feature", "properties": props, "geometry": geom})
+
+    if not features:
+        raise HTTPException(status_code=400, detail="所有矢量数据 WKT 均无效，无法融合")
+
+    # 清理同前缀旧文件
     for old in os.listdir(vdir):
-        if old.startswith(prefix):
+        if old.startswith(prefix + "_"):
             try:
                 os.remove(os.path.join(vdir, old))
             except OSError:
                 pass
-    path = os.path.join(vdir, f"{prefix}{int(time.time())}.geojson")
-    fc = {"type": "FeatureCollection", "features": [{
-        "type": "Feature",
-        "properties": props,
-        "geometry": geom,
-    }]}
+    path = os.path.join(vdir, f"{prefix}_{int(time.time())}.geojson")
+    fc = {"type": "FeatureCollection", "features": features}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(fc, f, ensure_ascii=False)
     return path
 
 
-@router.post("")
-async def integrate_submit(req: IntegrateReq):
-    """提交数据融合任务：矢量库要素 + DEM 目录 GeoTIFF → 上游异步任务。"""
-    r = await _client.get(f"{CFG['geosvr_url']}/api/geos/features/{req.vector_id}")
+async def _fetch_feature(fid: int) -> dict:
+    r = await _client.get(f"{CFG['geosvr_url']}/api/geos/features/{fid}")
     if r.status_code != 200:
         detail = {}
         try:
@@ -170,17 +174,40 @@ async def integrate_submit(req: IntegrateReq):
         except ValueError:
             pass
         raise HTTPException(status_code=404,
-                            detail=detail.get("error") or "矢量数据不存在")
-    feature = r.json().get("feature") or {}
+                            detail=f"矢量数据 #{fid} 不存在（{detail.get('error') or '上游 404'}）")
+    return (r.json().get("feature") or {})
+
+
+@router.post("")
+async def integrate_submit(req: IntegrateReq):
+    """提交数据融合：多矢量要素合并 + GeoTIFF → 上游异步任务。"""
+    ids = req.ids
+    if not ids:
+        raise HTTPException(status_code=400, detail="请指定 vector_ids 或 vector_id")
+
+    # 拉所有要素
+    features = []
+    seen = set()
+    for fid in ids:
+        if fid in seen:
+            continue
+        seen.add(fid)
+        features.append(await _fetch_feature(fid))
+
     tiff_path = _safe_tiff(req.tiff)
+
     try:
-        spatial_path = _write_vector_file(req.vector_id, feature, req.height)
+        spatial_path = _merge_features_to_geojson(features, req.height,
+                                                  prefix=f"feature_batch_{'_'.join(str(i) for i in sorted(seen))}")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    logger.info("数据融合 spatial=%s tiff=%s height=%s", spatial_path, tiff_path, req.height)
+
+    logger.info("数据融合 spatial=%s (features=%d) tiff=%s height=%s",
+                spatial_path, len(features), tiff_path, req.height)
+
     up_body = {"spatial_path": spatial_path, "tiff_path": tiff_path}
     if req.height is not None:
-        up_body["height"] = req.height  # 需求 89：矢量范围填充高度（上游 _fill 通道）
+        up_body["height"] = req.height
     up = await _client.post(
         f"{CFG['geosvr_url']}/api/geos/integrate",
         json=up_body)

@@ -6,27 +6,23 @@
   <el-card shadow="never" class="card">
     <template #header>数据融合（矢量 + GeoTIFF 叠加分析，异步任务，提交后自动跳转任务中心）</template>
     <el-form :model="itg" label-width="130px" size="default">
-      <!-- 矢量文件：矢量库要素单选列表（5 行/页）+ 名称筛选 -->
+      <!-- 矢量文件：多选（checkbox）+ 名称筛选 + 已选汇总 -->
       <el-form-item label="矢量文件" required>
         <div class="picker">
           <div class="picker-toolbar">
             <el-input v-model="vecFilter" placeholder="按名称/分类筛选…" clearable style="width: 220px" @input="vecPage = 1" />
-            <span class="hint">单选一条矢量数据参与融合；数据在「地理空间数据管理-矢量数据」页维护</span>
+            <el-button size="small" @click="toggleAllVecs">{{ allVecsSelected ? '全不选' : '全选当前页' }}</el-button>
+            <span class="hint">多选矢量数据参与融合（{{ vecSelIds.length }} 条已选）；可跨页，数据在「地理空间数据管理-矢量数据」页维护</span>
           </div>
           <el-table :data="pagedVecs" v-loading="loadingVecs" size="small" border max-height="232"
-                    highlight-current-row @row-click="r => (vecSel = r)">
-            <el-table-column width="44" align="center">
-              <template #default="{ row }">
-                <el-radio v-model="vecSelId" :value="row.id"><span></span></el-radio>
-              </template>
-            </el-table-column>
+                    @selection-change="onVecSelectionChange" ref="vecTableRef">
+            <el-table-column type="selection" width="44" align="center" />
             <el-table-column prop="id" label="ID" width="56" />
             <el-table-column prop="name" label="名称" min-width="120" show-overflow-tooltip />
             <el-table-column prop="fclass" label="分类" width="90" show-overflow-tooltip />
             <el-table-column label="类型" width="110">
               <template #default="{ row }">{{ typeOf(row.wkt) }}</template>
             </el-table-column>
-            <!-- 需求 21：类型列后新增行内预览（带底图，只显示当前矢量） -->
             <el-table-column label="操作" width="70" align="center">
               <template #default="{ row }">
                 <el-button link type="success" size="small" @click.stop="openVecPreview(row)">预览</el-button>
@@ -40,7 +36,7 @@
                          layout="total, prev, pager, next" background size="small" class="picker-pager" />
         </div>
       </el-form-item>
-      <!-- TIFF 文件：栅格目录单选列表（5 行/页）+ 文件名筛选 -->
+      <!-- TIFF 文件：单选不变 -->
       <el-form-item label="TIFF 文件" required>
         <div class="picker">
           <div class="picker-toolbar">
@@ -58,7 +54,6 @@
             <el-table-column label="大小" width="96">
               <template #default="{ row }">{{ fmtSize(row.size) }}</template>
             </el-table-column>
-            <!-- 需求 22：大小列后新增行内预览（仅 TIF 出图，不带底图） -->
             <el-table-column label="操作" width="70" align="center">
               <template #default="{ row }">
                 <el-button link type="success" size="small" @click.stop="openTiffPreview(row)">预览</el-button>
@@ -72,11 +67,10 @@
                          layout="total, prev, pager, next" background size="small" class="picker-pager" />
         </div>
       </el-form-item>
-      <!-- 需求 89：为矢量数据设置高度（米/填充值），融合成果中矢量范围内像素以该值填充 -->
-      <!-- 需求 97：高度可正可负，范围 -300 ~ 10000 米 -->
+      <!-- 高度：多选时统一高度 -->
       <el-form-item label="矢量高度（可选）">
         <el-input-number v-model="vecHeight" :min="-300" :max="10000" :controls="false" style="width: 160px" placeholder="-300 ~ 10000" />
-        <span class="hint" style="margin-left: 10px">融合时矢量数据范围内以该高度值填充（米，-300 ~ 10000，可为负），留空按默认 255 填充</span>
+        <span class="hint" style="margin-left: 10px">融合时所选全部矢量数据范围内以该高度值填充（米，-300 ~ 10000，可为负），留空按默认 255 填充</span>
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="loading" @click="submitItg">提交数据融合</el-button>
@@ -84,12 +78,12 @@
     </el-form>
   </el-card>
 
-  <!-- 需求 21：矢量文件行内预览弹窗（MapPreview 带底图） -->
+  <!-- 矢量预览弹窗 -->
   <el-dialog v-model="pvDlg.visible" :title="pvDlg.title" width="720px" destroy-on-close>
     <MapPreview :wkt-a="pvDlg.wkt" :height="380" :legend="false" :default-zoom="9" />
   </el-dialog>
 
-  <!-- 需求 22：TIFF 文件行内预览弹窗（仅出图，不带底图，与融合预览同款） -->
+  <!-- TIFF 预览弹窗 -->
   <el-dialog v-model="tpDlg.visible" :title="tpDlg.title" width="720px" destroy-on-close>
     <div class="pv-tif">
       <img v-if="!tpDlg.fail" :src="tpDlg.url" @error="tpDlg.fail = true" alt="TIFF 预览" />
@@ -99,7 +93,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, inject, onMounted } from 'vue'
+import { reactive, ref, computed, inject, onMounted, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { featureApi, demApi, integrateApi } from '../api'
 import MapPreview from './components/MapPreview.vue'
@@ -109,15 +103,15 @@ const switchTab = inject('switchTab', null)
 
 const itg = reactive({})
 const loading = ref(false)
-// 需求 89：矢量高度（米，可选），提交时随请求传给后端写入 Z 坐标
 const vecHeight = ref(null)
 
-// ---- 矢量文件列表 ----
+// ---- 矢量文件列表（多选） ----
 const vecs = ref([])
 const loadingVecs = ref(false)
 const vecFilter = ref('')
 const vecPage = ref(1)
-const vecSel = ref(null)
+const vecSelIds = ref([])           // 多选 ID 数组（跨页持久）
+const vecTableRef = ref(null)
 
 const filteredVecs = computed(() => {
   const kw = vecFilter.value.trim().toLowerCase()
@@ -127,12 +121,47 @@ const filteredVecs = computed(() => {
     String(v.fclass || '').toLowerCase().includes(kw))
 })
 const pagedVecs = computed(() => filteredVecs.value.slice((vecPage.value - 1) * 5, vecPage.value * 5))
-const vecSelId = computed({
-  get: () => (vecSel.value ? vecSel.value.id : null),
-  set: id => { vecSel.value = vecs.value.find(v => v.id === id) || null }
-})
+const allVecsSelected = computed(() =>
+  pagedVecs.value.length > 0 && pagedVecs.value.every(r => vecSelIds.value.includes(r.id)))
 
-// ---- TIFF 文件列表 ----
+// 跨页同步: 翻页后恢复当前页的选中态
+watch(vecPage, () => nextTick(syncTableSelection))
+watch(vecFilter, () => nextTick(syncTableSelection))
+
+function syncTableSelection() {
+  if (!vecTableRef.value) return
+  vecTableRef.value.clearSelection()
+  for (const row of pagedVecs.value) {
+    if (vecSelIds.value.includes(row.id)) vecTableRef.value.toggleRowSelection(row, true)
+  }
+}
+
+function onVecSelectionChange(rows) {
+  // rows 是当前页选中的行, 合并到 vecSelIds (去重)
+  const curIds = rows.map(r => r.id)
+  const pageIds = pagedVecs.value.map(r => r.id)
+  // 保留不在当前页的 + 加入当前页新选中的
+  vecSelIds.value = [
+    ...vecSelIds.value.filter(id => !pageIds.includes(id)),
+    ...curIds
+  ]
+}
+
+function toggleAllVecs() {
+  if (!vecTableRef.value) return
+  if (allVecsSelected.value) {
+    // 全不选当前页
+    const pageIds = pagedVecs.value.map(r => r.id)
+    vecSelIds.value = vecSelIds.value.filter(id => !pageIds.includes(id))
+    vecTableRef.value.clearSelection()
+  } else {
+    vecTableRef.value.toggleAllSelection()
+    const pageSel = pagedVecs.value.filter(r => vecTableRef.value.isRowSelected(r))
+    onVecSelectionChange(pageSel)
+  }
+}
+
+// ---- TIFF 文件列表（单选） ----
 const tiffs = ref([])
 const loadingTiffs = ref(false)
 const tiffFilter = ref('')
@@ -149,19 +178,16 @@ const tiffSelName = computed({
   set: name => { tiffSel.value = tiffs.value.find(t => t.name === name) || null }
 })
 
-// 需求 21：矢量文件行内预览（带底图，仅显示当前矢量数据）
+// 矢量预览
 const pvDlg = reactive({ visible: false, title: '', wkt: '' })
 function openVecPreview(row) {
-  if (!row || !row.wkt) {
-    ElMessage.warning('该数据无 WKT 几何，无法预览')
-    return
-  }
+  if (!row || !row.wkt) { ElMessage.warning('该数据无 WKT 几何，无法预览'); return }
   pvDlg.title = '预览 - ' + (row.name || '#' + row.id)
   pvDlg.wkt = row.wkt
   pvDlg.visible = true
 }
 
-// 需求 22：TIFF 文件行内预览（仅 TIF 出图，不带底图）
+// TIFF 预览
 const tpDlg = reactive({ visible: false, title: '', url: '', fail: false })
 function openTiffPreview(row) {
   if (!row || !row.name) return
@@ -180,8 +206,7 @@ function fmtSize(n) {
   const v = Number(n)
   if (!Number.isFinite(v) || v < 0) return '-'
   const u = ['B', 'KB', 'MB', 'GB']
-  let i = 0
-  let x = v
+  let i = 0, x = v
   while (x >= 1024 && i < u.length - 1) { x /= 1024; i++ }
   return `${x.toFixed(i === 0 || x >= 100 ? 0 : 1)} ${u[i]}`
 }
@@ -191,6 +216,7 @@ async function loadVecs() {
   try {
     const res = await featureApi.list({ limit: 500 })
     vecs.value = res.features || []
+    await nextTick(syncTableSelection)
   } catch (e) {
     ElMessage.error('矢量数据列表加载失败：' + e.message)
   } finally {
@@ -202,14 +228,12 @@ async function loadTiffs() {
   loadingTiffs.value = true
   try {
     const data = await demApi.list()
-    // 仅 GeoTIFF 可作融合底图
     tiffs.value = (data.dems || []).filter(d => /\.(tif|tiff)$/i.test(d.name || ''))
-  } catch (e) { /* TIFF 列表失败不阻塞提交 */ } finally {
+  } catch (e) { } finally {
     loadingTiffs.value = false
   }
 }
 
-// 需求 38：TIFF 地理范围缓存（name → bbox=[xmin,ymin,xmax,ymax]，经纬度）；null 表示不可得
 const tiffBboxCache = {}
 async function getTiffBbox(name) {
   if (tiffBboxCache[name] !== undefined) return tiffBboxCache[name]
@@ -217,8 +241,7 @@ async function getTiffBbox(name) {
   try {
     const meta = await demApi.preview(name)
     if (meta && Array.isArray(meta.bbox) && meta.bbox.length === 4) bbox = meta.bbox.map(Number)
-  } catch { /* 取不到范围时不校验 */ }
-  // 仅当范围呈经纬度量级才用于校验，避免投影坐标（米）误判
+  } catch { }
   if (bbox && !(bbox[0] >= -180 && bbox[0] <= 180 && bbox[1] >= -90 && bbox[1] <= 90 &&
                 bbox[2] >= -180 && bbox[2] <= 180 && bbox[3] >= -90 && bbox[3] <= 90)) {
     bbox = null
@@ -228,39 +251,46 @@ async function getTiffBbox(name) {
 }
 
 async function submitItg() {
-  if (!vecSel.value) {
-    ElMessage.warning('请选择一条矢量数据')
+  if (vecSelIds.value.length === 0) {
+    ElMessage.warning('请至少选择一条矢量数据')
     return
   }
   if (!tiffSel.value) {
     ElMessage.warning('请选择一条 TIFF 文件')
     return
   }
-  // 需求 38：矢量几何须与所选 TIFF 空间相交（范围级判定），否则弹窗提示并退出融合
-  const vb = vecSel.value.wkt ? bboxOf(parseWKT(vecSel.value.wkt)) : null // [ymin,xmin,ymax,xmax]
-  const tb = await getTiffBbox(tiffSel.value.name)                         // [xmin,ymin,xmax,ymax]
-  if (vb && tb) {
-    const [vymin, vxmin, vymax, vxmax] = vb
+  // 范围校验：所有选中矢量的 bbox 须与 TIFF 相交
+  const tb = await getTiffBbox(tiffSel.value.name)
+  if (tb) {
     const [txmin, tymin, txmax, tymax] = tb
-    if (vxmax < txmin || vxmin > txmax || vymax < tymin || vymin > tymax) {
-      ElMessageBox.alert(
-        '所选矢量数据「' + (vecSel.value.name || '#' + vecSel.value.id) + '」与 TIFF 文件「' + tiffSel.value.name + '」在空间上不相交，无法融合。' +
-        '\n矢量范围：经度 ' + vxmin + ' ~ ' + vxmax + '，纬度 ' + vymin + ' ~ ' + vymax +
-        '\nTIFF 范围：经度 ' + txmin + ' ~ ' + txmax + '，纬度 ' + tymin + ' ~ ' + tymax,
-        '矢量与 TIFF 不相交',
-        { type: 'warning', confirmButtonText: '知道了' }
-      ).catch(() => {})
-      return
+    const names = []
+    for (const vid of vecSelIds.value) {
+      const v = vecs.value.find(x => x.id === vid)
+      if (!v) continue
+      names.push(v.name || '#' + vid)
+      if (v.wkt) {
+        const vb = bboxOf(parseWKT(v.wkt))
+        if (vb) {
+          const [vymin, vxmin, vymax, vxmax] = vb
+          if (vxmax < txmin || vxmin > txmax || vymax < tymin || vymin > tymax) {
+            ElMessageBox.alert(
+              '所选矢量「' + (v.name || '#' + vid) + '」与 TIFF「' + tiffSel.value.name + '」在空间上不相交，无法融合。',
+              '矢量与 TIFF 不相交',
+              { type: 'warning', confirmButtonText: '知道了' }
+            ).catch(() => { })
+            return
+          }
+        }
+      }
     }
   }
   loading.value = true
   try {
-    // 需求 89：高度填了才传；需求 97：范围 -300 ~ 10000（可为负），钳制兜底（el-input-number 失焦才 clamp）
-    const payload = { vector_id: vecSel.value.id, tiff: tiffSel.value.name }
+    const payload = { vector_ids: vecSelIds.value, tiff: tiffSel.value.name }
     const h = Number(vecHeight.value)
     if (Number.isFinite(h)) payload.height = Math.min(10000, Math.max(-300, h))
     const res = await integrateApi.submit(payload)
-    ElMessage.success(`已提交任务 ${res.task_id}`)
+    ElMessage.success(`已提交任务 ${res.task_id}（${vecSelIds.value.length} 条矢量 + TIFF）`)
     if (switchTab) switchTab('tasks')
   } catch (e) {
     ElMessage.error(e.message)
