@@ -19,44 +19,44 @@
     </el-header>
     <el-main class="main">
       <el-tabs v-model="tab">
-        <el-tab-pane label="地理空间数据管理" name="dem" lazy>
-          <GeoDataView />
+        <el-tab-pane label="地理空间数据管理" name="dem">
+          <GeoDataView v-if="tab === 'dem'" />
         </el-tab-pane>
-        <el-tab-pane label="数据融合" name="integrate" lazy>
-          <IntegrateView />
+        <el-tab-pane label="数据融合" name="integrate">
+          <IntegrateView v-if="tab === 'integrate'" />
         </el-tab-pane>
-        <el-tab-pane label="覆盖计算" name="coverage" lazy>
-          <CoverageView />
+        <el-tab-pane label="覆盖计算" name="coverage">
+          <CoverageView v-if="tab === 'coverage'" />
         </el-tab-pane>
-        <el-tab-pane label="几何计算" name="geometry" lazy>
-          <GeometryView />
+        <el-tab-pane label="几何计算" name="geometry">
+          <GeometryView v-if="tab === 'geometry'" />
         </el-tab-pane>
-        <el-tab-pane label="空间判断" name="judge" lazy>
-          <Judgment />
+        <el-tab-pane label="空间判断" name="judge">
+          <Judgment v-if="tab === 'judge'" />
         </el-tab-pane>
-        <el-tab-pane label="空间分析" name="analysis" lazy>
-          <Analysis />
+        <el-tab-pane label="空间分析" name="analysis">
+          <Analysis v-if="tab === 'analysis'" />
         </el-tab-pane>
-        <el-tab-pane label="转换辅助" name="convert" lazy>
-          <Convert />
+        <el-tab-pane label="转换辅助" name="convert">
+          <Convert v-if="tab === 'convert'" />
         </el-tab-pane>
-        <el-tab-pane label="仿射变换" name="affine" lazy>
-          <Affine />
+        <el-tab-pane label="仿射变换" name="affine">
+          <Affine v-if="tab === 'affine'" />
         </el-tab-pane>
-        <el-tab-pane label="几何查询" name="geoquery" lazy>
-          <GeoQuery />
+        <el-tab-pane label="几何查询" name="geoquery">
+          <GeoQuery v-if="tab === 'geoquery'" />
         </el-tab-pane>
-        <el-tab-pane label="几何处理" name="process" lazy>
-          <Process />
+        <el-tab-pane label="几何处理" name="process">
+          <Process v-if="tab === 'process'" />
         </el-tab-pane>
-        <el-tab-pane label="距离与量算" name="measure" lazy>
-          <Measurement />
+        <el-tab-pane label="距离与量算" name="measure">
+          <Measurement v-if="tab === 'measure'" />
         </el-tab-pane>
-        <el-tab-pane label="空间对象" name="features" lazy>
-          <Features />
+        <el-tab-pane label="空间对象" name="features">
+          <Features v-if="tab === 'features'" />
         </el-tab-pane>
-        <el-tab-pane label="任务中心" name="tasks" lazy>
-          <TasksView />
+        <el-tab-pane label="任务中心" name="tasks">
+          <TasksView v-if="tab === 'tasks'" />
         </el-tab-pane>
       </el-tabs>
     </el-main>
