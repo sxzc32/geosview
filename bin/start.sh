@@ -29,9 +29,10 @@ if [ "$1" != "--no-build" ]; then
     (cd frontend && env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/local/bin npm run build --silent)
 fi
 
-# 启动后端 — 仅清 TRAE 注入的旧 libstdc++，保留完整 PATH（含 Python 模块路径）
+# 启动后端 — 用 setsid 使进程成为独立 session leader，避免 TRAE 终端会话切换时被 SIGHUP 干掉
 unset LD_LIBRARY_PATH
-nohup python3 backend/run.py >> "$LOGFILE" 2>&1 &
+setsid env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin \
+    python3 backend/run.py >> "$LOGFILE" 2>&1 < /dev/null &
 echo $! > "$PIDFILE"
 sleep 2
 
