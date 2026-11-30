@@ -9,7 +9,6 @@
       <el-input v-model="filter.q" placeholder="名称子串" clearable style="width: 180px" @keyup.enter="load" />
       <el-button type="primary" :loading="loading" @click="load">查询</el-button>
       <el-button @click="resetFilter">重置</el-button>
-      <el-button type="success" @click="openCreate">新建空间对象</el-button>
       <el-button type="warning" plain @click="queryOpen = !queryOpen">
         {{ queryOpen ? '收起空间关系查询' : '空间关系查询' }}
       </el-button>
