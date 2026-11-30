@@ -408,8 +408,9 @@ watch(hType, t => {
 function onCreated(e) {
   const geom = e.layer.toGeoJSON().geometry
   const deduped = dedupeGeom(geom)
-  // 需求：marker 类型弹 Z 对话框；其他几何类型直接 emit
-  if (hType.value === 'marker' && deduped.type === 'Point') {
+  // 需求：Point 弹 Z 对话框（不用 hType，避免 marker 创建后 handler 立即 disable
+  // 清空 hType 导致的竞态条件）；LineString/Polygon 等直接 emit
+  if (deduped.type === 'Point') {
     if (!props.keepDrawn) map.removeLayer(e.layer)
     openAltDlg(deduped, '绘制点：输入海拔 Z（可选）')
     return

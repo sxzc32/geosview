@@ -74,12 +74,15 @@
           <el-input v-model="dlg.form.fclass" maxlength="30" placeholder="如：fence / station / camera" />
         </el-form-item>
         <el-form-item v-if="dlg.inputMode !== 'draw'" label="WKT 几何">
-          <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / LINESTRING (…) / POLYGON ((…))，支持 Z 坐标" />
+          <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / POINT (116.3 39.9 150) / MULTIPOINT ((x y), (x y z))，支持 Z 坐标" />
           <div class="csv-import">
             <el-upload :show-file-list="false" accept=".csv" :http-request="importCsv">
               <el-button size="small">导入 CSV</el-button>
             </el-upload>
-            <span class="hint">支持列表「导出」的 .csv（fclass,wkt 两列），导入后自动回填分类与 WKT</span>
+            <!-- 需求：手动输入路径也能一键加 3D 海拔 -->
+            <el-button size="small" type="primary" plain :disabled="!wktCanAddZ(dlg.form.wkt)" @click="addZToWkt">↗ 转为 3D（加海拔 Z）</el-button>
+            <el-input-number v-model="dlg.zValue" :precision="3" :step="10" :controls="false" size="small" style="width: 90px" placeholder="Z 米" />
+            <span class="hint">自动把 POINT / MULTIPOINT 的每个点追加 Z；已是 3D 或类型非点则提示</span>
           </div>
         </el-form-item>
         <el-form-item v-if="dlg.inputMode === 'draw'" label="手绘几何">
@@ -120,6 +123,7 @@ const dlg = reactive({
   mode: 'create',
   id: null,
   saving: false,
+  zValue: 0,
   form: { name: '', fclass: '', wkt: '', properties: '' }
 })
 
@@ -267,6 +271,45 @@ function importCsv({ file }) {
     ElMessage.success('已从 CSV 导入分类与几何，请填写名称后保存')
   }
   reader.readAsText(file, 'utf-8')
+}
+
+// ---- 需求：手动输入路径一键把 2D POINT / MULTIPOINT 转为 3D ----
+function wktCanAddZ(wkt) {
+  if (!wkt) return false
+  const m = String(wkt).trim().match(/^(POINT|MULTIPOINT)\s*(Z|ZM)?\s*/i)
+  if (!m) return false           // 非点类型
+  if (m[2]) return false         // 已经是 Z / ZM 变体
+  // 进一步检查：如果 POINT/MULTIPOINT 的坐标已经有 3 列，也跳过
+  const coords = wkt.match(/\([^)]+\)/g) || []
+  for (const block of coords) {
+    const nums = block.match(/-?\d+\.?\d*/g) || []
+    if (nums.length % 3 === 0 && nums.length >= 3) return false // 疑似已带 Z
+  }
+  return true
+}
+
+/** POINT (116.3 39.9) → POINT (116.3 39.9 150.5)；MULTIPOINT 每个点都加 Z */
+function addZToWkt() {
+  const wkt = dlg.form.wkt.trim()
+  if (!wktCanAddZ(wkt)) { ElMessage.warning('仅支持 2D POINT / MULTIPOINT 加 Z'); return }
+  const z = Number(dlg.zValue) || 0
+  const num = n => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(9))))
+  // 提取坐标数字序列
+  const nums = (wkt.match(/-?\d+\.?\d*/g) || []).map(Number)
+  if (!nums.length) { ElMessage.warning('WKT 中未识别到坐标'); return }
+  // 判断是 POINT（2 个数）还是 MULTIPOINT（2*k 个数）
+  if (/^POINT\s/i.test(wkt)) {
+    if (nums.length < 2 || nums.length % 2 !== 0) { ElMessage.warning('POINT 坐标数量异常'); return }
+    dlg.form.wkt = `POINT (${num(nums[0])} ${num(nums[1])} ${num(z)})`
+  } else if (/^MULTIPOINT\s/i.test(wkt)) {
+    if (nums.length < 2 || nums.length % 2 !== 0) { ElMessage.warning('MULTIPOINT 坐标数量异常'); return }
+    const pts = []
+    for (let i = 0; i < nums.length; i += 2) {
+      pts.push(`(${num(nums[i])} ${num(nums[i + 1])} ${num(z)})`)
+    }
+    dlg.form.wkt = `MULTIPOINT (${pts.join(', ')})`
+  }
+  ElMessage.success(`已追加海拔 Z=${z}`)
 }
 
 function openEdit(row) {
