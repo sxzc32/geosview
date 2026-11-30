@@ -48,7 +48,9 @@ def load_server_config():
         "vector_dir": _abs(kv.get("vector_dir", "../geosserver/data/vector")),
         # 空域叠加图层 GeoJSON（预览弹层底图上叠加；文件缺失时前端不叠加）
         "airspace_file": _abs(kv.get("airspace_file", "data/airspace.geojson")),
+        # 底图瓦片默认地址。生产环境务必在 etc/svr.cfg 中显式设置 basemap_url。
+        # 此处 fallback 仅在 svr.cfg 缺失该配置时兜底，避免引用废弃内网 IP。
         "basemap_url": kv.get(
             "basemap_url",
-            "http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg"),
+            "http://127.0.0.1:7781/tiles/gdwx/{z}/{x}/{y}.jpeg"),
     }

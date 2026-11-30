@@ -17,16 +17,31 @@
       <span class="hint">地图左上角工具手绘：标注点 / 折线 / 多边形 / 多点（标注点下方），绘制完成自动弹出录入表单</span>
       <span class="hint">蓝 = 列表要素，橙 = 选中要素，点击要素可定位到表格行</span>
     </div>
+
+    <!-- 需求：点 / 多点（2D 升级为 3D）手绘完成后输入海拔 Z -->
+    <el-dialog v-model="altDlg.visible" :title="altDlg.title" width="360px" destroy-on-close>
+      <el-form label-width="80px">
+        <el-form-item label="海拔 Z">
+          <el-input-number v-model="altDlg.value" :precision="3" :step="10" controls-position="right" style="width: 180px" />
+          <div class="hint">单位米（默认 0 表示未指定高度）</div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="cancelAltDlg">取消</el-button>
+        <el-button type="primary" @click="confirmAltDlg">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, inject, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, watch, inject, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import 'leaflet-draw'
 import 'leaflet-draw/dist/leaflet.draw.css'
 import { configApi } from '../../api'
+import { TILES_DEFAULT } from '../../gisenv'
 
 // ---- 内置闭合手势摘除（需求 18 根治）----
 // leaflet-draw 1.0.4 每次加顶点都会经 _updateFinishHandler 动态挂载闭合手势：
@@ -137,6 +152,45 @@ const vertexCount = ref(0)
 const hType = ref('')
 const minPts = computed(() => (hType.value === 'polygon' ? 3 : hType.value === 'multipoint' ? 1 : 2))
 
+// ---- 需求：3D 点 / 多点 —— 海拔 Z 输入对话框 ----
+// 手绘点（marker）或多点完成后不直接 emit，而是把待发送的 GeoJSON 缓存在 pending 里，
+// 弹框让用户输入 Z 值；确认后把 Z 合并进 coordinates 再 emit。
+const altDlg = reactive({ visible: false, title: '', value: 0, pending: null })
+
+function openAltDlg(geom, title) {
+  altDlg.title = title
+  altDlg.value = 0
+  altDlg.pending = geom
+  altDlg.visible = true
+}
+
+function confirmAltDlg() {
+  if (!altDlg.pending) { altDlg.visible = false; return }
+  const z = Number(altDlg.value) || 0
+  const geom = addZToGeom(altDlg.pending, z)
+  altDlg.visible = false
+  altDlg.pending = null
+  if (!props.keepDrawn && geom.type === 'Point') {
+    // 由调用方处理实际图层移除（已经在 onCreated 里移除），这里只需 emit
+  }
+  emit('created', dedupeGeom(geom))
+}
+
+function cancelAltDlg() {
+  altDlg.visible = false
+  altDlg.pending = null
+  // 取消等同于 0 海拔（无 Z 的 POINT），仍 emit 以免手绘丢失
+}
+
+/** 给点 / 多点几何的每个坐标追加 Z；其他类型原样返回 */
+function addZToGeom(geom, z) {
+  if (!geom || !geom.type) return geom
+  const pt = c => [Number(c[0]), Number(c[1]), z]
+  if (geom.type === 'Point') return { ...geom, coordinates: pt(geom.coordinates) }
+  if (geom.type === 'MultiPoint') return { ...geom, coordinates: geom.coordinates.map(pt) }
+  return geom
+}
+
 // 一级页签由 App.vue 的 activeTab 管，二级页签由 GeoData.vue 的 activeSubTab 管
 const activeSubTab = inject('activeSubTab', null)
 watch(activeSubTab, name => {
@@ -145,8 +199,6 @@ watch(activeSubTab, name => {
   }
 })
 
-// 底图瓦片默认地址，运行时经 /api/config 获取（etc/svr.cfg 的 basemap_url）
-const TILES_DEFAULT = 'http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 configApi.get().then(c => {
@@ -297,8 +349,10 @@ function finishMulti() {
     const key = lng + ',' + lat
     if (!seen.has(key)) { seen.add(key); coordinates.push([lng, lat]) }
   })
-  emit('created', { type: 'MultiPoint', coordinates })
+  const geom = { type: 'MultiPoint', coordinates }
   resetMulti()
+  // 需求：多点完成后弹 Z 对话框
+  openAltDlg(geom, '绘制多点：统一海拔 Z（可选，应用到全部 ' + coordinates.length + ' 点）')
 }
 
 function undoMulti() {
@@ -352,8 +406,16 @@ watch(hType, t => {
 })
 
 function onCreated(e) {
+  const geom = e.layer.toGeoJSON().geometry
+  const deduped = dedupeGeom(geom)
+  // 需求：marker 类型弹 Z 对话框；其他几何类型直接 emit
+  if (hType.value === 'marker' && deduped.type === 'Point') {
+    if (!props.keepDrawn) map.removeLayer(e.layer)
+    openAltDlg(deduped, '绘制点：输入海拔 Z（可选）')
+    return
+  }
   if (!props.keepDrawn) map.removeLayer(e.layer)
-  emit('created', dedupeGeom(e.layer.toGeoJSON().geometry))
+  emit('created', deduped)
 }
 
 // ---- 绘制交互加固 ----

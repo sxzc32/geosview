@@ -19,6 +19,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { configApi } from '../../api'
 import { parseWKT, bboxOf } from '../../wkt'
+import { TILES_DEFAULT } from '../../gisenv'
 
 const props = defineProps({
   /** WKT 文本（蓝，几何 A / 结果） */
@@ -59,8 +60,7 @@ watch(activeSubTab, () => {
   if (map) setTimeout(() => { if (map) { map.invalidateSize(); fitAll() } }, 100)
 })
 
-// 底图与 MapDraw.vue 同源：默认地址 + /api/config 运行时热切换
-const TILES_DEFAULT = 'http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
+// 底图与其他组件同源：默认值在 gisenv.js 中定义，运行时经 /api/config 热切换
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 let tileLayer = null
 configApi.get().then(c => {

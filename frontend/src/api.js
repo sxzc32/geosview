@@ -19,6 +19,8 @@ export const geosApi = {
   ping: () => api.get('/geos/ping'),
   tasks: () => api.get('/geos/tasks'),
   task: id => api.get(`/geos/task/${id}`),
+  deleteTask: id => api.delete(`/geos/task/${id}`),
+  clearTasks: () => api.delete('/geos/tasks'),
   integrate: data => api.post('/geos/integrate', data),
   geometry: data => api.post('/geos/geometry', data)
 }

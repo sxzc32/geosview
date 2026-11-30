@@ -18,3 +18,11 @@
  * 强制走桌面鼠标分支。本系统为桌面 GIS 管理端，触屏仅 tap 派生 click 仍可用。
  */
 window.L_NO_TOUCH = true
+
+/**
+ * 底图瓦片默认地址。
+ * 运行时会被后端 /api/config 返回的 basemap_url（etc/svr.cfg 中配置）热切换覆盖。
+ * 这里仅作为 svr.cfg 未配置时的前端兜底，生产环境务必在 etc/svr.cfg 中显式设置。
+ */
+export const TILES_DEFAULT =
+  'http://127.0.0.1:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'

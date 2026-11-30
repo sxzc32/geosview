@@ -55,6 +55,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { configApi, airspaceApi } from '../../api'
+import { TILES_DEFAULT } from '../../gisenv'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -82,8 +83,6 @@ const hasSel = computed(() => props.features.some(f => f && f.properties && f.pr
 let map = null
 let layerGroup = null
 
-// 底图瓦片默认地址，运行时经 /api/config 获取（etc/svr.cfg 的 basemap_url）
-const TILES_DEFAULT = 'http://172.1.1.254:7781/tiles/gdwx/{z}/{x}/{y}.jpeg'
 // gdwx 瓦片缓存仅 6-10 级，maxNativeZoom 之上由 Leaflet 放大 10 级瓦片兜底
 const TILE_OPTS = { maxZoom: 18, maxNativeZoom: 10, minZoom: 3, attribution: '' }
 

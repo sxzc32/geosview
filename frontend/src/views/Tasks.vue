@@ -7,6 +7,11 @@
     <div class="toolbar">
       <el-switch v-model="auto" active-text="自动刷新" />
       <el-button size="small" style="margin-left: 16px" @click="load(true)">刷新</el-button>
+      <el-popconfirm title="确认清空所有历史任务（运行中/等待中的保留）？" @confirm="onClearAll">
+        <template #reference>
+          <el-button size="small" type="danger" plain style="margin-left: auto">清空历史</el-button>
+        </template>
+      </el-popconfirm>
       <span class="hint">每 3 秒轮询上游任务列表</span>
     </div>
 
@@ -34,10 +39,14 @@
         <template #default="{ row }">
           <el-button text type="primary" size="small" @click="showDetail(row.task_id)">详情</el-button>
           <el-button v-if="row.status === 'done'" text type="success" size="small" @click="previewTask(row)">预览</el-button>
-          <!-- 需求 101：数据融合任务产物为单文件 integrated.tif，按钮分流为「下载 TIFF」 -->
           <el-button text type="primary" size="small" :disabled="row.status !== 'done'" @click="dlTask(row)">
             {{ row.type === 'integrate' ? '下载 TIFF' : '下载 ZIP' }}
           </el-button>
+          <el-popconfirm title="删除这条任务？" @confirm="onDelete(row)">
+            <template #reference>
+              <el-button text type="danger" size="small" :disabled="isRunning(row)">删除</el-button>
+            </template>
+          </el-popconfirm>
         </template>
       </el-table-column>
       <template #empty>
@@ -181,6 +190,23 @@ function stopTimer() {
 }
 
 watch(auto, v => (v ? startTimer() : stopTimer()))
+
+// ---- 任务删除/清空（需求：清理历史分析结果） ----
+function isRunning(row) { return row.status === 'running' || row.status === 'pending' }
+async function onDelete(row) {
+  try {
+    await geosApi.deleteTask(row.task_id)
+    ElMessage.success('已删除')
+    await load(true)
+  } catch (e) { ElMessage.error(e.message) }
+}
+async function onClearAll() {
+  try {
+    await geosApi.clearTasks()
+    ElMessage.success('已清空历史任务')
+    await load(true)
+  } catch (e) { ElMessage.error(e.message) }
+}
 
 async function showDetail(id) {
   try {
