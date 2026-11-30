@@ -98,8 +98,8 @@
         </el-form-item>
         <el-form-item v-if="dlg.inputMode === 'draw'" label="手绘几何">
           <MapSketch :features="dlgSketchFeats" :keep-drawn="true" :height="480" tab-name="vector-dlg"
-                     @created="onDlgDrawn" />
-          <div class="hint">{{ dlg.mode === 'edit' ? '蓝为原要素，重画后将替换其 WKT；' : '' }}在地图上用左上角工具绘制点 / 线 / 面 / 多点，完成后自动填入 WKT；可随时切回「手动输入」查看与微调</div>
+                     :dims="dlg.dims" @created="onDlgDrawn" />
+          <div class="hint">{{ dlg.mode === 'edit' ? '蓝为原要素，重画后将替换其 WKT；' : '' }}上方「高度模式」选 3D 时，手绘完成会弹统一海拔输入；2D 模式直接生成 WKT 填入</div>
         </el-form-item>
         <el-form-item label="属性 JSON">
           <el-input v-model="dlg.form.properties" type="textarea" :rows="3" class="mono" placeholder='可选，如 {"level": 1, "owner": "gis"}' />

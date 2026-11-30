@@ -137,7 +137,9 @@ const props = defineProps({
   /** 绘制完成后是否保留手绘原始图层（查询页由 queryGeom 统一渲染，需置 false） */
   keepDrawn: { type: Boolean, default: true },
   /** 所属二级页签名（隐藏时容器为 0，切回后需 invalidateSize） */
-  tabName: { type: String, default: '' }
+  tabName: { type: String, default: '' },
+  /** 高度模式：'2d' 不弹 Z 对话框直接 emit；'3d' 弹统一海拔输入 */
+  dims: { type: String, default: '2d' }
 })
 const emit = defineEmits(['created', 'select'])
 
@@ -344,8 +346,11 @@ function finishMulti() {
   })
   const geom = { type: 'MultiPoint', coordinates }
   resetMulti()
-  // 需求：多点完成后弹 Z 对话框
-  openAltDlg(geom, '绘制多点：统一海拔 Z（可选，应用到全部 ' + coordinates.length + ' 点）')
+  if (props.dims === '3d') {
+    openAltDlg(geom, '绘制多点：统一海拔 Z（应用到全部 ' + coordinates.length + ' 点）')
+  } else {
+    emit('created', dedupeGeom(geom))
+  }
 }
 
 function undoMulti() {
@@ -401,22 +406,22 @@ watch(hType, t => {
 function onCreated(e) {
   const geom = e.layer.toGeoJSON().geometry
   const deduped = dedupeGeom(geom)
-  // 所有 2D 几何类型都弹海拔 Z 对话框（Point/MultiPoint/LineString/Polygon 等）
-  // GEOMETRYCOLLECTION 暂不支持，直接 emit
+  // 2D 模式或 GEOMETRYCOLLECTION：直接 emit
   const collect = deduped.type === 'GeometryCollection'
-  if (!collect) {
+  if (props.dims !== '3d' || collect) {
     if (!props.keepDrawn) map.removeLayer(e.layer)
-    const label = deduped.type === 'Point' ? '绘制点'
-      : deduped.type === 'LineString' ? '绘制折线'
-      : deduped.type === 'Polygon' ? '绘制多边形'
-      : deduped.type === 'MultiLineString' ? '绘制多线'
-      : deduped.type === 'MultiPolygon' ? '绘制多面'
-      : '绘制几何'
-    openAltDlg(deduped, `${label}：统一海拔 Z（应用到全部顶点）`)
+    emit('created', deduped)
     return
   }
+  // 3D 模式：弹统一海拔 Z 对话框（覆盖全部顶点）
   if (!props.keepDrawn) map.removeLayer(e.layer)
-  emit('created', deduped)
+  const label = deduped.type === 'Point' ? '绘制点'
+    : deduped.type === 'LineString' ? '绘制折线'
+    : deduped.type === 'Polygon' ? '绘制多边形'
+    : deduped.type === 'MultiLineString' ? '绘制多线'
+    : deduped.type === 'MultiPolygon' ? '绘制多面'
+    : '绘制几何'
+  openAltDlg(deduped, `${label}：统一海拔 Z（应用到全部顶点）`)
 }
 
 // ---- 绘制交互加固 ----
