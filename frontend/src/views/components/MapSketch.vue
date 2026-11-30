@@ -18,12 +18,12 @@
       <span class="hint">蓝 = 列表要素，橙 = 选中要素，点击要素可定位到表格行</span>
     </div>
 
-    <!-- 需求：点 / 多点（2D 升级为 3D）手绘完成后输入海拔 Z -->
-    <el-dialog v-model="altDlg.visible" :title="altDlg.title" width="360px" destroy-on-close>
-      <el-form label-width="80px">
-        <el-form-item label="海拔 Z">
-          <el-input-number v-model="altDlg.value" :precision="3" :step="10" controls-position="right" style="width: 180px" />
-          <div class="hint">单位米（默认 0 表示未指定高度）</div>
+    <!-- 需求 104：多点完成后弹"统一海拔 Z"对话框；全部几何类型（点/线/面/多点）统一入口 -->
+    <el-dialog v-model="altDlg.visible" :title="altDlg.title || '统一海拔 Z（可选，0 表示未指定）'" width="380px" destroy-on-close>
+      <el-form label-width="100px">
+        <el-form-item label="统一海拔 Z">
+          <el-input-number v-model="altDlg.value" :precision="3" :step="10" controls-position="right" style="width: 200px" />
+          <div class="hint">单位米（默认 0；点击「确定」应用到全部顶点，「取消」则不加 Z）</div>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -41,6 +41,7 @@ import 'leaflet/dist/leaflet.css'
 import 'leaflet-draw'
 import 'leaflet-draw/dist/leaflet.draw.css'
 import { configApi } from '../../api'
+import { addZToGeojson } from '../../wkt'
 import { TILES_DEFAULT } from '../../gisenv'
 
 // ---- 内置闭合手势摘除（需求 18 根治）----
@@ -167,7 +168,7 @@ function openAltDlg(geom, title) {
 function confirmAltDlg() {
   if (!altDlg.pending) { altDlg.visible = false; return }
   const z = Number(altDlg.value) || 0
-  const geom = addZToGeom(altDlg.pending, z)
+  const geom = addZToGeojson(altDlg.pending, z)
   altDlg.visible = false
   altDlg.pending = null
   if (!props.keepDrawn && geom.type === 'Point') {
@@ -179,17 +180,9 @@ function confirmAltDlg() {
 function cancelAltDlg() {
   altDlg.visible = false
   altDlg.pending = null
-  // 取消等同于 0 海拔（无 Z 的 POINT），仍 emit 以免手绘丢失
 }
 
-/** 给点 / 多点几何的每个坐标追加 Z；其他类型原样返回 */
-function addZToGeom(geom, z) {
-  if (!geom || !geom.type) return geom
-  const pt = c => [Number(c[0]), Number(c[1]), z]
-  if (geom.type === 'Point') return { ...geom, coordinates: pt(geom.coordinates) }
-  if (geom.type === 'MultiPoint') return { ...geom, coordinates: geom.coordinates.map(pt) }
-  return geom
-}
+// addZToGeom 已替换为 wkt.js 的 addZToGeojson（全类型覆盖，支持折线/多边形等）
 
 // 一级页签由 App.vue 的 activeTab 管，二级页签由 GeoData.vue 的 activeSubTab 管
 const activeSubTab = inject('activeSubTab', null)
@@ -408,11 +401,18 @@ watch(hType, t => {
 function onCreated(e) {
   const geom = e.layer.toGeoJSON().geometry
   const deduped = dedupeGeom(geom)
-  // 需求：Point 弹 Z 对话框（不用 hType，避免 marker 创建后 handler 立即 disable
-  // 清空 hType 导致的竞态条件）；LineString/Polygon 等直接 emit
-  if (deduped.type === 'Point') {
+  // 所有 2D 几何类型都弹海拔 Z 对话框（Point/MultiPoint/LineString/Polygon 等）
+  // GEOMETRYCOLLECTION 暂不支持，直接 emit
+  const collect = deduped.type === 'GeometryCollection'
+  if (!collect) {
     if (!props.keepDrawn) map.removeLayer(e.layer)
-    openAltDlg(deduped, '绘制点：输入海拔 Z（可选）')
+    const label = deduped.type === 'Point' ? '绘制点'
+      : deduped.type === 'LineString' ? '绘制折线'
+      : deduped.type === 'Polygon' ? '绘制多边形'
+      : deduped.type === 'MultiLineString' ? '绘制多线'
+      : deduped.type === 'MultiPolygon' ? '绘制多面'
+      : '绘制几何'
+    openAltDlg(deduped, `${label}：统一海拔 Z（应用到全部顶点）`)
     return
   }
   if (!props.keepDrawn) map.removeLayer(e.layer)

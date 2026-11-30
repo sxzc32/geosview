@@ -151,6 +151,57 @@ export function geomToWkt(geom) {
   }
 }
 
+/** 判断 WKT 字符串是否已经带 Z（含 Z / ZM 变体或 3 列坐标） */
+export function hasZ(wkt) {
+  if (!wkt) return false
+  if (/^(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON|GEOMETRYCOLLECTION)\s*(Z|ZM)\s/i.test(wkt)) return true
+  // 进一步看坐标数字列：GEOMETRYCOLLECTION 可能内层不带 Z，这里保守跳过；其余类型直接看第一个坐标块
+  const coords = wkt.match(/\([^)]+\)/g) || []
+  for (const block of coords) {
+    const nums = block.match(/-?\d+\.?\d*/g) || []
+    if (nums.length >= 3 && nums.length % 3 === 0 && nums.length % 2 !== 0) return true
+  }
+  return false
+}
+
+/** 给一个 2D GeoJSON geometry 的每个坐标追加统一 Z 值；已是 3D 则原样返回 */
+export function addZToGeojson(geom, z) {
+  if (!geom || !geom.type) return geom
+  const dim0 = geom.coordinates && Array.isArray(geom.coordinates[0]) && geom.coordinates[0][0] !== undefined
+  // 已经是 3D：第一个坐标长度 >= 3
+  const first = dim0 ? geom.coordinates[0] : geom.coordinates
+  if (Array.isArray(first) && first.length >= 3) return geom
+  const pt = c => [Number(c[0]), Number(c[1]), Number(z)]
+  const wrap = arr => Array.isArray(arr[0]) && Array.isArray(arr[0][0])
+    ? arr.map(wrap)     // 面 / 多线 / 多面的子数组
+    : arr.map(pt)
+  switch (String(geom.type).toUpperCase()) {
+    case 'POINT':       return { ...geom, coordinates: pt(geom.coordinates) }
+    case 'MULTIPOINT':
+    case 'LINESTRING':  return { ...geom, coordinates: geom.coordinates.map(pt) }
+    case 'POLYGON':
+    case 'MULTILINESTRING': return { ...geom, coordinates: geom.coordinates.map(r => r.map(pt)) }
+    case 'MULTIPOLYGON':
+      return { ...geom, coordinates: geom.coordinates.map(p => p.map(r => r.map(pt))) }
+    case 'GEOMETRYCOLLECTION':
+      return { ...geom, geometries: (geom.geometries || []).map(g => addZToGeojson(g, z)) }
+    default: return geom
+  }
+}
+
+/** WKT 字符串 → 给所有顶点统一追加 Z 值 → 输出新 WKT；已是 3D 或解析失败返回原字符串 */
+export function wktAddUniformZ(wkt, z) {
+  if (!wkt) return wkt
+  if (hasZ(wkt)) return wkt
+  const parsed = parseWKT(wkt)
+  if (!parsed) return wkt
+  // 转 GeoJSON → 加 Z → 再转回 WKT
+  const gj = toGeojson(parsed)
+  if (!gj) return wkt
+  const zgj = addZToGeojson(gj, z)
+  return geomToWkt(zgj) || wkt
+}
+
 /** 结构的经纬度包围盒 [minLat, minLng, maxLat, maxLng]（Leaflet fitBounds 约定） */
 export function bboxOf(parsed) {
   let minLat = Infinity, minLng = Infinity, maxLat = -Infinity, maxLng = -Infinity

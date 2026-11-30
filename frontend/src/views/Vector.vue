@@ -73,6 +73,17 @@
         <el-form-item label="分类">
           <el-input v-model="dlg.form.fclass" maxlength="30" placeholder="如：fence / station / camera" />
         </el-form-item>
+        <el-form-item label="高度模式">
+          <el-radio-group v-model="dlg.dims">
+            <el-radio-button value="2d">2D 平面</el-radio-button>
+            <el-radio-button value="3d">3D 立体（统一海拔）</el-radio-button>
+          </el-radio-group>
+          <el-input-number v-if="dlg.dims === '3d'" v-model="dlg.zUniform" :precision="3" :step="10"
+                           size="default" style="margin-left: 16px; width: 160px"
+                           controls-position="right" />
+          <span v-if="dlg.dims === '3d'" class="hint" style="margin-left: 8px">米（保存时自动把所有顶点追加该海拔）</span>
+          <span v-else class="hint" style="margin-left: 12px">只存 X/Y 坐标，不带高度</span>
+        </el-form-item>
         <el-form-item v-if="dlg.inputMode !== 'draw'" label="WKT 几何">
           <el-input v-model="dlg.form.wkt" type="textarea" :rows="5" class="mono" placeholder="POINT (116.3 39.9) / POINT (116.3 39.9 150) / MULTIPOINT ((x y), (x y z))，支持 Z 坐标" />
           <div class="csv-import">
@@ -108,7 +119,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { featureApi } from '../api'
 import MapSketch from './components/MapSketch.vue'
-import { parseWKT, geomToWkt, toGeojson } from '../wkt'
+import { parseWKT, geomToWkt, toGeojson, hasZ, wktAddUniformZ } from '../wkt'
 
 const loading = ref(false)
 const rows = ref([])
@@ -123,7 +134,9 @@ const dlg = reactive({
   mode: 'create',
   id: null,
   saving: false,
-  zValue: 0,
+  inputMode: 'manual',
+  dims: '2d',           // 2d / 3d —— 高度模式开关
+  zUniform: 0,          // 3d 模式下统一海拔（米）
   form: { name: '', fclass: '', wkt: '', properties: '' }
 })
 
@@ -182,6 +195,8 @@ function openCreate(wkt = '') {
   dlg.mode = 'create'
   dlg.id = null
   dlg.inputMode = 'manual'
+  dlg.dims = hasZ(wkt) ? '3d' : '2d'
+  dlg.zUniform = 0
   dlg.form = { name: '', fclass: '', wkt, properties: '' }
   dlg.visible = true
 }
@@ -292,7 +307,7 @@ function wktCanAddZ(wkt) {
 function addZToWkt() {
   const wkt = dlg.form.wkt.trim()
   if (!wktCanAddZ(wkt)) { ElMessage.warning('仅支持 2D POINT / MULTIPOINT 加 Z'); return }
-  const z = Number(dlg.zValue) || 0
+  const z = Number(dlg.zUniform) || 0
   const num = n => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(9))))
   // 提取坐标数字序列
   const nums = (wkt.match(/-?\d+\.?\d*/g) || []).map(Number)
@@ -316,6 +331,8 @@ function openEdit(row) {
   dlg.mode = 'edit'
   dlg.inputMode = 'manual'
   dlg.id = row.id
+  dlg.dims = hasZ(row.wkt) ? '3d' : '2d'
+  dlg.zUniform = 0
   let props = ''
   if (row.properties) {
     try { props = JSON.stringify(row.properties, null, 2) } catch { props = '' }
@@ -330,11 +347,23 @@ async function save() {
     ElMessage.warning('名称不能为空')
     return
   }
-  if (!f.wkt.trim()) {
+  let wkt = f.wkt.trim()
+  if (!wkt) {
     ElMessage.warning('WKT 几何不能为空')
     return
   }
-  const body = { name: f.name.trim(), fclass: f.fclass.trim(), wkt: f.wkt.trim() }
+  // 2D→3D 自动转换：dims=3d 且 WKT 还没 Z → 统一追加 zUniform
+  if (dlg.dims === '3d' && !hasZ(wkt)) {
+    const z = Number(dlg.zUniform) || 0
+    const converted = wktAddUniformZ(wkt, z)
+    if (converted && converted !== wkt) {
+      wkt = converted
+      ElMessage.info(`已自动追加统一海拔 Z=${z}`)
+    } else {
+      ElMessage.warning('WKT 解析失败，无法自动追加 Z')
+    }
+  }
+  const body = { name: f.name.trim(), fclass: f.fclass.trim(), wkt }
   const ps = f.properties.trim()
   if (ps) {
     try { body.properties = JSON.parse(ps) } catch {
